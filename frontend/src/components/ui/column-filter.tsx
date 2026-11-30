@@ -60,14 +60,21 @@ export function ColumnFilter({
       if (portalRef.current?.contains(t)) return;
       setAbierto(false);
     };
-    const onScrollOrResize = () => setAbierto(false);
+    // Cerrar si scrollea la página — pero NO si el scroll es interno a la
+    // lista del popover (bug reportado 27/11: no podía scrollear opciones).
+    const onScroll = (e: Event) => {
+      const t = e.target;
+      if (t instanceof Node && portalRef.current?.contains(t)) return;
+      setAbierto(false);
+    };
+    const onResize = () => setAbierto(false);
     document.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('scroll', onScrollOrResize, true);
-    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('scroll', onScrollOrResize, true);
-      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [abierto]);
 
