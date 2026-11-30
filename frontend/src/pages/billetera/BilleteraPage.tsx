@@ -70,7 +70,7 @@ export function BilleteraPage() {
   const [beneficiarioId, setBeneficiarioId] = useState<string>('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(50);
 
   // ---------- Dialogs ----------
   const [openEgreso, setOpenEgreso] = useState(false);
@@ -185,18 +185,20 @@ export function BilleteraPage() {
     // -m-* neutraliza el padding del <main>; el h-[calc(100%+N)] compensa
     // ese padding en la altura para que la Billetera ocupe el main completo.
     <div className="-m-4 sm:-m-6 lg:-m-8 h-[calc(100%+2rem)] sm:h-[calc(100%+3rem)] lg:h-[calc(100%+4rem)] flex flex-col">
-      {/* ==================== HERO (reunión Dani 26/11 v2) ====================
-          Un poco más alto que v1, con cards de caja grandes ocupando todo
-          el banner (distribución horizontal pareja, no apretadas arriba). */}
+      {/* ==================== HERO (reunión Dani 27/11 v7) ====================
+          Hero compacto en una sola fila: selector cuenta + saldo + cartera
+          de cheques. Todo en ~100px de alto para dejar el mayor espacio a
+          los movimientos (la barra blanca). Cliente reportó que en su
+          computadora solo se veía 1 fila. */}
       <div
-        className="shrink-0 relative bg-accent text-white px-4 sm:px-8 lg:px-12 pt-5 pb-6 shadow-lg"
+        className="shrink-0 relative bg-accent text-white px-4 sm:px-8 lg:px-12 pt-3 pb-3 shadow-lg"
         style={{
           backgroundImage:
-            'radial-gradient(500px 220px at 15% -40px, rgba(67,144,182,0.5), transparent 70%), radial-gradient(500px 220px at 85% -20px, rgba(100,180,220,0.3), transparent 70%)',
+            'radial-gradient(500px 180px at 15% -40px, rgba(67,144,182,0.5), transparent 70%), radial-gradient(500px 180px at 85% -20px, rgba(100,180,220,0.3), transparent 70%)',
         }}
       >
-        <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
-          <h1 className="text-xl font-bold tracking-tight">Billetera</h1>
+        <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
+          <h1 className="text-lg font-bold tracking-tight">Billetera</h1>
           <div className="flex gap-2 flex-wrap items-center">
             <CotizacionBadge variant="dark" />
             <NuevoMenu
@@ -214,11 +216,8 @@ export function BilleteraPage() {
           </div>
         </div>
 
-        {/* Selector de caja + saldo grande (reunión Dani 26/11 v3). Tabs
-            arriba, card grande abajo con el saldo de la caja seleccionada
-            (o la suma total si es "Todas"). El tab elegido filtra también
-            la tabla de abajo. Botón a la derecha para abrir la cartera de
-            cheques — patrón tomado del sistema Cocoguana. */}
+        {/* Selector cuenta + saldo + cartera cheques — TODO en una sola fila
+            (reunión Dani 27/11 v7) para optimizar altura vertical. */}
         <SelectorCajaConSaldo
           cajas={cajas}
           saldos={saldos}
@@ -480,15 +479,15 @@ export function BilleteraPage() {
               onPageSizeChange={setPageSize}
             />
           )}
-          {/* Atajos de teclado — solo desktop (no sirven en mobile sin teclado físico) */}
-          <div className="hidden md:flex text-xs text-muted px-4 sm:px-6 lg:px-8 py-2 border-t border-border items-center justify-between flex-wrap gap-2">
+          {/* Atajos de teclado — compactos, solo desktop XL (en pantallas chicas
+              se oculta para ganar alto vertical para los movimientos) */}
+          <div className="hidden xl:flex text-[10px] text-muted px-4 sm:px-6 lg:px-8 py-1 border-t border-border items-center justify-between flex-wrap gap-2">
             <span>
               Atajos: <kbd className="px-1 border rounded">n</kbd> ingreso ·{' '}
               <kbd className="px-1 border rounded">e</kbd> egreso ·{' '}
               <kbd className="px-1 border rounded">t</kbd> transferir ·{' '}
               <kbd className="px-1 border rounded">/</kbd> buscar
             </span>
-            <span>{cajaId ? `Caja: ${cajas.find((c) => c.id === cajaId)?.nombre ?? '—'}` : 'Todas las cajas'}</span>
           </div>
         </div>
       </div>
@@ -1015,73 +1014,72 @@ function SelectorCajaConSaldo({
   };
 
   return (
-    <div className="space-y-3">
-      {/* Selector "Cuentas" (dropdown) + botón cartera de cheques */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <div ref={ref} className="relative">
-          <button
-            type="button"
-            onClick={() => setAbierto((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-md border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors min-w-[200px]"
-          >
-            <Wallet className="h-3.5 w-3.5" />
-            <span className="flex-1 text-left truncate">
-              Cuenta: {cajaSel ? cajaSel.nombre : 'todas'}
-            </span>
-            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${abierto ? 'rotate-180' : ''}`} />
-          </button>
-          {abierto && (
-            <div className="absolute left-0 top-full mt-1 z-30 min-w-[240px] rounded-md border border-border bg-card text-foreground shadow-xl overflow-hidden">
-              <OpcionCaja
-                activo={!cajaId}
-                onClick={() => elegir('')}
-                label="Todas las cuentas"
-                saldo={cajas
-                  .filter((c) => c.moneda === 'ARS')
-                  .reduce((acc, c) => acc + (porCaja.get(c.id) ?? 0), 0)}
-                moneda="ARS"
-              />
-              <div className="border-t border-border" />
-              {cajas.map((c) => (
-                <OpcionCaja
-                  key={c.id}
-                  activo={cajaId === c.id}
-                  onClick={() => elegir(c.id)}
-                  label={c.nombre}
-                  saldo={porCaja.get(c.id) ?? 0}
-                  moneda={c.moneda}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+    // Una sola fila: [selector cuenta] [saldo inline grande] [cartera cheques]
+    // En mobile se apila (flex-col) para no romper.
+    <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg bg-white/[0.06] border border-white/10 px-3 py-2 backdrop-blur-sm">
+      <div ref={ref} className="relative shrink-0">
         <button
           type="button"
-          onClick={onAbrirCartera}
-          className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-colors shrink-0"
-          title="Ver cartera de cheques con filtros por fecha"
+          onClick={() => setAbierto((v) => !v)}
+          className="inline-flex items-center gap-2 rounded-md border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors w-full sm:w-[200px]"
         >
-          <ScrollText className="h-3.5 w-3.5" />
-          Cartera de cheques
+          <Wallet className="h-3.5 w-3.5 shrink-0" />
+          <span className="flex-1 text-left truncate">
+            {cajaSel ? cajaSel.nombre : 'Todas las cuentas'}
+          </span>
+          <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${abierto ? 'rotate-180' : ''}`} />
         </button>
+        {abierto && (
+          <div className="absolute left-0 top-full mt-1 z-30 min-w-[240px] rounded-md border border-border bg-card text-foreground shadow-xl overflow-hidden">
+            <OpcionCaja
+              activo={!cajaId}
+              onClick={() => elegir('')}
+              label="Todas las cuentas"
+              saldo={cajas
+                .filter((c) => c.moneda === 'ARS')
+                .reduce((acc, c) => acc + (porCaja.get(c.id) ?? 0), 0)}
+              moneda="ARS"
+            />
+            <div className="border-t border-border" />
+            {cajas.map((c) => (
+              <OpcionCaja
+                key={c.id}
+                activo={cajaId === c.id}
+                onClick={() => elegir(c.id)}
+                label={c.nombre}
+                saldo={porCaja.get(c.id) ?? 0}
+                moneda={c.moneda}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Card grande con el saldo */}
-      <div className="min-w-0 rounded-xl bg-white/[0.08] border border-white/15 px-5 py-4 backdrop-blur-sm shadow-sm">
-        <div className="text-[10px] font-semibold uppercase tracking-widest text-white/70 truncate">
-          {nombreAMostrar}
-        </div>
-        <div
-          className={`mt-1 flex items-baseline gap-2 min-w-0 ${neg ? 'text-red-300' : 'text-white'}`}
-        >
-          <span className="text-base text-white/55 shrink-0">{simbolo}</span>
-          <div className="flex-1 min-w-0">
-            <FitText className="font-bold" maxSize={44} minSize={18}>
-              {nfmt}
-            </FitText>
-          </div>
+      {/* Saldo inline — crece para ocupar el espacio del medio */}
+      <div className="flex items-baseline gap-2 min-w-0 flex-1 px-1 sm:px-3">
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-white/60 shrink-0">
+          {cajaSel ? 'Saldo' : 'Total'}
+        </span>
+        <span className="text-xs text-white/55 shrink-0">{simbolo}</span>
+        <div className={`flex-1 min-w-0 ${neg ? 'text-red-300' : 'text-white'}`}>
+          <FitText className="font-bold" maxSize={26} minSize={14}>
+            {nfmt}
+          </FitText>
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={onAbrirCartera}
+        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-colors shrink-0"
+        title="Ver cartera de cheques con filtros por fecha"
+      >
+        <ScrollText className="h-3.5 w-3.5" />
+        Cartera de cheques
+      </button>
+      {/* El prop `nombreAMostrar` se mantiene para accessibility pero
+          ya no lo rendeamos (el nombre va en el dropdown mismo). */}
+      <span className="sr-only">{nombreAMostrar}</span>
     </div>
   );
 }
