@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -368,21 +369,21 @@ export function BilleteraPage() {
                   <Select
                     value={tipo}
                     onChange={(e) => setTipo(e.target.value as TipoMovimiento | '')}
-                    className="h-7 w-[100px] text-[11px]"
+                    className="h-7 w-[120px] text-[11px]"
                   >
-                    <option value="">Todos</option>
-                    <option value="INGRESO">Ingreso</option>
-                    <option value="EGRESO">Egreso</option>
+                    <option value="">Todos los tipos</option>
+                    <option value="INGRESO">Ingresos</option>
+                    <option value="EGRESO">Egresos</option>
                   </Select>
                 </TableHead>
                 <TableHead>
                   <Combobox
                     size="sm"
-                    className="w-[150px]"
+                    className="w-[180px]"
                     options={cajas.map((c) => ({ value: c.id, label: c.nombre, hint: c.moneda }))}
                     value={cajaId}
                     onChange={setCajaId}
-                    allLabel="Todas"
+                    allLabel="Todas las cajas"
                     searchPlaceholder="Buscar caja…"
                   />
                 </TableHead>
@@ -390,7 +391,7 @@ export function BilleteraPage() {
                   <Select
                     value={moneda}
                     onChange={(e) => setMoneda(e.target.value as MonedaFiltro)}
-                    className="h-7 w-[95px] text-[11px]"
+                    className="h-7 w-[120px] text-[11px]"
                     title="Filtrar por moneda"
                   >
                     <option value="TODAS">Todas</option>
@@ -402,11 +403,11 @@ export function BilleteraPage() {
                 <TableHead>
                   <Combobox
                     size="sm"
-                    className="w-[165px]"
+                    className="w-[180px]"
                     options={obras.map((o) => ({ value: o.id, label: o.nombre, hint: o.tipo }))}
                     value={obraId}
                     onChange={setObraId}
-                    allLabel="Todas"
+                    allLabel="Todas las obras"
                     searchPlaceholder="Buscar obra…"
                     emptyText="Ninguna obra"
                   />
@@ -414,11 +415,11 @@ export function BilleteraPage() {
                 <TableHead>
                   <Combobox
                     size="sm"
-                    className="w-[160px]"
+                    className="w-[180px]"
                     options={categorias.map((c) => ({ value: c.id, label: c.nombre, hint: c.codigo }))}
                     value={categoriaId}
                     onChange={setCategoriaId}
-                    allLabel="Todas"
+                    allLabel="Todas las categorías"
                     searchPlaceholder="Buscar categoría…"
                     emptyText="Ninguna"
                   />
@@ -426,11 +427,11 @@ export function BilleteraPage() {
                 <TableHead>
                   <Combobox
                     size="sm"
-                    className="w-[170px]"
+                    className="w-[190px]"
                     options={benes.map((b) => ({ value: b.id, label: b.nombre, hint: b.tipo }))}
                     value={beneficiarioId}
                     onChange={setBeneficiarioId}
-                    allLabel="Todos"
+                    allLabel="Todos los proveedores"
                     searchPlaceholder="Buscar…"
                     emptyText="Ninguno"
                   />
@@ -971,8 +972,48 @@ function SelectorCajaConSaldo({
   onAbrirCartera: () => void;
 }) {
   const [abierto, setAbierto] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useClickOutside(ref, () => setAbierto(false));
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
+  // Posición del dropdown en coordenadas de viewport (position: fixed).
+  // Se calcula cada vez que se abre para no quedar atrapado por el
+  // overflow del hero / main (bug reportado por Dani 27/11).
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number } | null>(null);
+
+  const toggleDropdown = () => {
+    if (!abierto && btnRef.current) {
+      const rect = btnRef.current.getBoundingClientRect();
+      setDropdownPos({
+        top: rect.bottom + 4,
+        left: rect.left,
+        width: Math.max(rect.width, 280),
+      });
+    }
+    setAbierto((v) => !v);
+  };
+
+  // Cerrar al clickear afuera del botón o del dropdown.
+  // (useClickOutside común no sirve porque el dropdown está en portal,
+  // fuera del árbol del ref del wrapper.)
+  useEffect(() => {
+    if (!abierto) return;
+    const onMouseDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t)) return;
+      if (portalRef.current?.contains(t)) return;
+      setAbierto(false);
+    };
+    // Si scrollea o resize mientras está abierto, cerramos para no quedar
+    // con el panel flotando desalineado (versión simple sin recalcular).
+    const onScrollOrResize = () => setAbierto(false);
+    document.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    window.addEventListener('resize', onScrollOrResize);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, [abierto]);
 
   if (cajas.length === 0) {
     return (
@@ -1017,11 +1058,12 @@ function SelectorCajaConSaldo({
     // Una sola fila: [selector cuenta] [saldo inline grande] [cartera cheques]
     // En mobile se apila (flex-col) para no romper.
     <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg bg-white/[0.06] border border-white/10 px-3 py-2 backdrop-blur-sm">
-      <div ref={ref} className="relative shrink-0">
+      <div className="relative shrink-0">
         <button
+          ref={btnRef}
           type="button"
-          onClick={() => setAbierto((v) => !v)}
-          className="inline-flex items-center gap-2 rounded-md border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors w-full sm:w-[200px]"
+          onClick={toggleDropdown}
+          className="inline-flex items-center gap-2 rounded-md border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors w-full sm:w-[220px]"
         >
           <Wallet className="h-3.5 w-3.5 shrink-0" />
           <span className="flex-1 text-left truncate">
@@ -1029,30 +1071,43 @@ function SelectorCajaConSaldo({
           </span>
           <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${abierto ? 'rotate-180' : ''}`} />
         </button>
-        {abierto && (
-          <div className="absolute left-0 top-full mt-1 z-30 min-w-[240px] rounded-md border border-border bg-card text-foreground shadow-xl overflow-hidden">
-            <OpcionCaja
-              activo={!cajaId}
-              onClick={() => elegir('')}
-              label="Todas las cuentas"
-              saldo={cajas
-                .filter((c) => c.moneda === 'ARS')
-                .reduce((acc, c) => acc + (porCaja.get(c.id) ?? 0), 0)}
-              moneda="ARS"
-            />
-            <div className="border-t border-border" />
-            {cajas.map((c) => (
+        {abierto &&
+          dropdownPos &&
+          createPortal(
+            <div
+              ref={portalRef}
+              style={{
+                position: 'fixed',
+                top: dropdownPos.top,
+                left: dropdownPos.left,
+                minWidth: dropdownPos.width,
+                zIndex: 100,
+              }}
+              className="rounded-md border border-border bg-card text-foreground shadow-2xl overflow-hidden"
+            >
               <OpcionCaja
-                key={c.id}
-                activo={cajaId === c.id}
-                onClick={() => elegir(c.id)}
-                label={c.nombre}
-                saldo={porCaja.get(c.id) ?? 0}
-                moneda={c.moneda}
+                activo={!cajaId}
+                onClick={() => elegir('')}
+                label="Todas las cuentas"
+                saldo={cajas
+                  .filter((c) => c.moneda === 'ARS')
+                  .reduce((acc, c) => acc + (porCaja.get(c.id) ?? 0), 0)}
+                moneda="ARS"
               />
-            ))}
-          </div>
-        )}
+              <div className="border-t border-border" />
+              {cajas.map((c) => (
+                <OpcionCaja
+                  key={c.id}
+                  activo={cajaId === c.id}
+                  onClick={() => elegir(c.id)}
+                  label={c.nombre}
+                  saldo={porCaja.get(c.id) ?? 0}
+                  moneda={c.moneda}
+                />
+              ))}
+            </div>,
+            document.body,
+          )}
       </div>
 
       {/* Saldo inline — crece para ocupar el espacio del medio */}
