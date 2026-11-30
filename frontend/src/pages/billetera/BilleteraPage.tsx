@@ -45,7 +45,7 @@ import { CotizacionBadge } from '@/components/layout/CotizacionBadge';
 import { Pagination } from '@/components/ui/pagination';
 import { FitText } from '@/components/ui/fit-text';
 import { PanelFlotante } from '@/components/ui/panel-flotante';
-import { ColumnFilter } from '@/components/ui/column-filter';
+import { ColumnFilter, ListaFiltrable } from '@/components/ui/column-filter';
 import { Landmark, Filter } from 'lucide-react';
 import {
   Dialog,
@@ -392,9 +392,7 @@ export function BilleteraPage() {
                       title="Filtrar por caja"
                       onClear={() => setCajaId('')}
                     >
-                      <Combobox
-                        size="sm"
-                        className="w-full"
+                      <ListaFiltrable
                         options={cajas.map((c) => ({ value: c.id, label: c.nombre, hint: c.moneda }))}
                         value={cajaId}
                         onChange={setCajaId}
@@ -433,9 +431,7 @@ export function BilleteraPage() {
                       title="Filtrar por obra"
                       onClear={() => setObraId('')}
                     >
-                      <Combobox
-                        size="sm"
-                        className="w-full"
+                      <ListaFiltrable
                         options={obras.map((o) => ({ value: o.id, label: o.nombre, hint: o.tipo }))}
                         value={obraId}
                         onChange={setObraId}
@@ -454,9 +450,7 @@ export function BilleteraPage() {
                       title="Filtrar por categoría"
                       onClear={() => setCategoriaId('')}
                     >
-                      <Combobox
-                        size="sm"
-                        className="w-full"
+                      <ListaFiltrable
                         options={categorias.map((c) => ({ value: c.id, label: c.nombre, hint: c.codigo }))}
                         value={categoriaId}
                         onChange={setCategoriaId}
@@ -476,9 +470,7 @@ export function BilleteraPage() {
                       onClear={() => setBeneficiarioId('')}
                       align="right"
                     >
-                      <Combobox
-                        size="sm"
-                        className="w-full"
+                      <ListaFiltrable
                         options={benes.map((b) => ({ value: b.id, label: b.nombre, hint: b.tipo }))}
                         value={beneficiarioId}
                         onChange={setBeneficiarioId}

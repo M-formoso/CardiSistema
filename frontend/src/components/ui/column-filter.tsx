@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Filter, X } from 'lucide-react';
+import { Check, Filter, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -135,5 +135,103 @@ export function ColumnFilter({
           document.body,
         )}
     </>
+  );
+}
+
+/**
+ * Lista filtrable inline (buscador + lista de opciones) pensada para usar
+ * ADENTRO de un popover de ColumnFilter. No usa un dropdown anidado (que
+ * se cortaba al estar dentro de otro portal); la lista se renderea
+ * directamente debajo del input.
+ */
+export function ListaFiltrable({
+  options,
+  value,
+  onChange,
+  allLabel,
+  searchPlaceholder = 'Buscar…',
+  emptyText = 'Sin resultados',
+  maxHeight = 240,
+}: {
+  options: Array<{ value: string; label: string; hint?: string }>;
+  value: string;
+  onChange: (v: string) => void;
+  /** Si viene, se muestra como primera opción (limpia el filtro). */
+  allLabel?: string;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  maxHeight?: number;
+}) {
+  const [q, setQ] = useState('');
+
+  const filtered = useMemo(() => {
+    const items = allLabel
+      ? [{ value: '', label: allLabel }, ...options]
+      : options;
+    if (!q.trim()) return items;
+    const t = q.toLowerCase().trim();
+    return items.filter((o) => {
+      if (o.value === '' && allLabel) return true;
+      return (
+        o.label.toLowerCase().includes(t) ||
+        ('hint' in o && o.hint && o.hint.toLowerCase().includes(t))
+      );
+    });
+  }, [options, q, allLabel]);
+
+  return (
+    <div className="space-y-2">
+      <div className="relative">
+        <Search className="h-3.5 w-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
+        <input
+          type="text"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={searchPlaceholder}
+          autoFocus
+          className="w-full h-8 pl-7 pr-2 text-xs rounded-md border border-input bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      </div>
+      <div
+        className="rounded-md border border-border overflow-y-auto"
+        style={{ maxHeight }}
+      >
+        {filtered.length === 0 ? (
+          <div className="px-3 py-4 text-xs text-muted text-center">
+            {emptyText}
+          </div>
+        ) : (
+          filtered.map((o) => {
+            const activo = o.value === value;
+            return (
+              <button
+                key={o.value || '__all__'}
+                type="button"
+                onClick={() => onChange(o.value)}
+                className={cn(
+                  'w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs transition-colors',
+                  activo
+                    ? 'bg-primary/10 text-primary font-medium'
+                    : 'hover:bg-muted/10 text-foreground',
+                )}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Check
+                    className={cn(
+                      'h-3 w-3 shrink-0',
+                      activo ? 'opacity-100' : 'opacity-0',
+                    )}
+                  />
+                  <span className="truncate">{o.label}</span>
+                </span>
+                {'hint' in o && o.hint && (
+                  <span className="text-[10px] text-muted shrink-0">{o.hint}</span>
+                )}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
   );
 }
