@@ -45,6 +45,7 @@ import { CotizacionBadge } from '@/components/layout/CotizacionBadge';
 import { Pagination } from '@/components/ui/pagination';
 import { FitText } from '@/components/ui/fit-text';
 import { PanelFlotante } from '@/components/ui/panel-flotante';
+import { ColumnFilter } from '@/components/ui/column-filter';
 import { Landmark, Filter } from 'lucide-react';
 import {
   Dialog,
@@ -317,126 +318,178 @@ export function BilleteraPage() {
         </div>
 
         {/* Tabla scrolleable — ocupa todo el espacio libre.
-            Patrón Excel/Airtable (reunión Dani 26/11 v2): dos filas sticky
-            arriba — títulos + filtros, uno por columna, alineados. */}
+            Patrón Airtable/Linear (reunión Dani 27/11 v8): cada columna
+            tiene un icono de filtro al lado del nombre. Al tocarlo se abre
+            un popover flotante con el input del filtro. Gana una fila de
+            alto completa vs tener los filtros siempre visibles. */}
         <div className="flex-1 min-h-0 overflow-y-auto">
           <Table>
             <TableHeader className="[&_th]:bg-card [&_th]:z-10">
-              {/* Fila 1: títulos */}
-              <TableRow className="[&_th]:sticky [&_th]:top-0 [&_th]:border-b [&_th]:border-border/50">
-                <TableHead className="pl-4 sm:pl-6 lg:pl-8">Fecha</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead>Caja</TableHead>
-                <TableHead>Monto</TableHead>
-                <TableHead>Equiv.</TableHead>
-                <TableHead>Obra(s)</TableHead>
-                <TableHead>Categoría</TableHead>
-                <TableHead>Beneficiario</TableHead>
-                <TableHead className="pr-4 sm:pr-6 lg:pr-8">Descripción</TableHead>
-              </TableRow>
-              {/* Fila 2: filtros alineados con cada columna (desktop).
-                  En mobile se oculta y se usa el dialog "Filtros" de arriba. */}
-              <TableRow className="hidden md:table-row [&_th]:sticky [&_th]:top-[37px] [&_th]:py-1.5 [&_th]:border-b [&_th]:border-border [&_th]:shadow-[0_1px_0_0_hsl(var(--border))]">
-                <TableHead className="pl-4 sm:pl-6 lg:pl-8 min-w-[200px]">
-                  <div className="flex flex-col gap-1">
-                    <label className="flex items-center gap-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted shrink-0 w-10">
-                        Desde
-                      </span>
-                      <Input
-                        type="date"
-                        value={desde}
-                        onChange={(e) => setDesde(e.target.value)}
-                        className="h-7 w-[130px] text-[11px] px-1.5"
-                        aria-label="Desde"
-                      />
-                    </label>
-                    <label className="flex items-center gap-2">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted shrink-0 w-10">
-                        Hasta
-                      </span>
-                      <Input
-                        type="date"
-                        value={hasta}
-                        onChange={(e) => setHasta(e.target.value)}
-                        className="h-7 w-[130px] text-[11px] px-1.5"
-                        aria-label="Hasta"
-                      />
-                    </label>
+              <TableRow className="[&_th]:sticky [&_th]:top-0 [&_th]:border-b [&_th]:border-border [&_th]:shadow-[0_1px_0_0_hsl(var(--border))]">
+                <TableHead className="pl-4 sm:pl-6 lg:pl-8">
+                  <div className="flex items-center gap-1">
+                    Fecha
+                    <ColumnFilter
+                      activo={!!(desde || hasta)}
+                      title="Filtrar por fecha"
+                      onClear={() => {
+                        setDesde('');
+                        setHasta('');
+                      }}
+                    >
+                      <label className="flex items-center gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted shrink-0 w-10">
+                          Desde
+                        </span>
+                        <Input
+                          type="date"
+                          value={desde}
+                          onChange={(e) => setDesde(e.target.value)}
+                          className="h-7 flex-1 text-[11px] px-1.5"
+                          aria-label="Desde"
+                        />
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted shrink-0 w-10">
+                          Hasta
+                        </span>
+                        <Input
+                          type="date"
+                          value={hasta}
+                          onChange={(e) => setHasta(e.target.value)}
+                          className="h-7 flex-1 text-[11px] px-1.5"
+                          aria-label="Hasta"
+                        />
+                      </label>
+                    </ColumnFilter>
                   </div>
                 </TableHead>
                 <TableHead>
-                  <Select
-                    value={tipo}
-                    onChange={(e) => setTipo(e.target.value as TipoMovimiento | '')}
-                    className="h-7 w-[120px] text-[11px]"
-                  >
-                    <option value="">Todos los tipos</option>
-                    <option value="INGRESO">Ingresos</option>
-                    <option value="EGRESO">Egresos</option>
-                  </Select>
+                  <div className="flex items-center gap-1">
+                    Tipo
+                    <ColumnFilter
+                      activo={!!tipo}
+                      title="Filtrar por tipo"
+                      onClear={() => setTipo('')}
+                    >
+                      <Select
+                        value={tipo}
+                        onChange={(e) => setTipo(e.target.value as TipoMovimiento | '')}
+                        className="h-8 w-full text-xs"
+                      >
+                        <option value="">Todos los tipos</option>
+                        <option value="INGRESO">Ingresos</option>
+                        <option value="EGRESO">Egresos</option>
+                      </Select>
+                    </ColumnFilter>
+                  </div>
                 </TableHead>
                 <TableHead>
-                  <Combobox
-                    size="sm"
-                    className="w-[180px]"
-                    options={cajas.map((c) => ({ value: c.id, label: c.nombre, hint: c.moneda }))}
-                    value={cajaId}
-                    onChange={setCajaId}
-                    allLabel="Todas las cajas"
-                    searchPlaceholder="Buscar caja…"
-                  />
+                  <div className="flex items-center gap-1">
+                    Caja
+                    <ColumnFilter
+                      activo={!!cajaId}
+                      title="Filtrar por caja"
+                      onClear={() => setCajaId('')}
+                    >
+                      <Combobox
+                        size="sm"
+                        className="w-full"
+                        options={cajas.map((c) => ({ value: c.id, label: c.nombre, hint: c.moneda }))}
+                        value={cajaId}
+                        onChange={setCajaId}
+                        allLabel="Todas las cajas"
+                        searchPlaceholder="Buscar caja…"
+                      />
+                    </ColumnFilter>
+                  </div>
                 </TableHead>
                 <TableHead>
-                  <Select
-                    value={moneda}
-                    onChange={(e) => setMoneda(e.target.value as MonedaFiltro)}
-                    className="h-7 w-[120px] text-[11px]"
-                    title="Filtrar por moneda"
-                  >
-                    <option value="TODAS">Todas</option>
-                    <option value="ARS">ARS</option>
-                    <option value="USD">USD</option>
-                  </Select>
+                  <div className="flex items-center gap-1">
+                    Monto
+                    <ColumnFilter
+                      activo={moneda !== 'TODAS'}
+                      title="Filtrar por moneda"
+                      onClear={() => setMoneda('TODAS')}
+                    >
+                      <Select
+                        value={moneda}
+                        onChange={(e) => setMoneda(e.target.value as MonedaFiltro)}
+                        className="h-8 w-full text-xs"
+                      >
+                        <option value="TODAS">Todas las monedas</option>
+                        <option value="ARS">ARS</option>
+                        <option value="USD">USD</option>
+                      </Select>
+                    </ColumnFilter>
+                  </div>
                 </TableHead>
-                <TableHead>{/* Equiv. — sin filtro */}</TableHead>
+                <TableHead>Equiv.</TableHead>
                 <TableHead>
-                  <Combobox
-                    size="sm"
-                    className="w-[180px]"
-                    options={obras.map((o) => ({ value: o.id, label: o.nombre, hint: o.tipo }))}
-                    value={obraId}
-                    onChange={setObraId}
-                    allLabel="Todas las obras"
-                    searchPlaceholder="Buscar obra…"
-                    emptyText="Ninguna obra"
-                  />
+                  <div className="flex items-center gap-1">
+                    Obra(s)
+                    <ColumnFilter
+                      activo={!!obraId}
+                      title="Filtrar por obra"
+                      onClear={() => setObraId('')}
+                    >
+                      <Combobox
+                        size="sm"
+                        className="w-full"
+                        options={obras.map((o) => ({ value: o.id, label: o.nombre, hint: o.tipo }))}
+                        value={obraId}
+                        onChange={setObraId}
+                        allLabel="Todas las obras"
+                        searchPlaceholder="Buscar obra…"
+                        emptyText="Ninguna obra"
+                      />
+                    </ColumnFilter>
+                  </div>
                 </TableHead>
                 <TableHead>
-                  <Combobox
-                    size="sm"
-                    className="w-[180px]"
-                    options={categorias.map((c) => ({ value: c.id, label: c.nombre, hint: c.codigo }))}
-                    value={categoriaId}
-                    onChange={setCategoriaId}
-                    allLabel="Todas las categorías"
-                    searchPlaceholder="Buscar categoría…"
-                    emptyText="Ninguna"
-                  />
+                  <div className="flex items-center gap-1">
+                    Categoría
+                    <ColumnFilter
+                      activo={!!categoriaId}
+                      title="Filtrar por categoría"
+                      onClear={() => setCategoriaId('')}
+                    >
+                      <Combobox
+                        size="sm"
+                        className="w-full"
+                        options={categorias.map((c) => ({ value: c.id, label: c.nombre, hint: c.codigo }))}
+                        value={categoriaId}
+                        onChange={setCategoriaId}
+                        allLabel="Todas las categorías"
+                        searchPlaceholder="Buscar categoría…"
+                        emptyText="Ninguna"
+                      />
+                    </ColumnFilter>
+                  </div>
                 </TableHead>
                 <TableHead>
-                  <Combobox
-                    size="sm"
-                    className="w-[190px]"
-                    options={benes.map((b) => ({ value: b.id, label: b.nombre, hint: b.tipo }))}
-                    value={beneficiarioId}
-                    onChange={setBeneficiarioId}
-                    allLabel="Todos los proveedores"
-                    searchPlaceholder="Buscar…"
-                    emptyText="Ninguno"
-                  />
+                  <div className="flex items-center gap-1">
+                    Beneficiario
+                    <ColumnFilter
+                      activo={!!beneficiarioId}
+                      title="Filtrar por proveedor / origen"
+                      onClear={() => setBeneficiarioId('')}
+                      align="right"
+                    >
+                      <Combobox
+                        size="sm"
+                        className="w-full"
+                        options={benes.map((b) => ({ value: b.id, label: b.nombre, hint: b.tipo }))}
+                        value={beneficiarioId}
+                        onChange={setBeneficiarioId}
+                        allLabel="Todos los proveedores"
+                        searchPlaceholder="Buscar…"
+                        emptyText="Ninguno"
+                      />
+                    </ColumnFilter>
+                  </div>
                 </TableHead>
-                <TableHead className="pr-4 sm:pr-6 lg:pr-8">{/* Descripción — buscador va arriba en la barra */}</TableHead>
+                <TableHead className="pr-4 sm:pr-6 lg:pr-8">Descripción</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
