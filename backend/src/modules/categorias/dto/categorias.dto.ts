@@ -21,6 +21,11 @@ export const FiltrosCategoriaSchema = z.object({
   tipo: z.nativeEnum(TipoCategoria).optional(),
   soloActivas: z.coerce.boolean().optional(),
   vinculadaVehiculo: z.coerce.boolean().optional(),
+  /** Si true, devuelve solo categorías raíz (parentId=null) con sus
+   *  subcategorías incluidas. Útil para no duplicar en listados. */
+  soloRaices: z.coerce.boolean().optional(),
+  /** Si viene, devuelve solo subcategorías de esa categoría. */
+  parentId: z.string().uuid().optional(),
 });
 export class FiltrosCategoriaDto extends createZodDto(FiltrosCategoriaSchema) {}
 

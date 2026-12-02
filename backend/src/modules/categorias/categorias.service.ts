@@ -23,10 +23,24 @@ export class CategoriasService {
     if (filtros.vinculadaVehiculo !== undefined) {
       where.vinculadaVehiculo = filtros.vinculadaVehiculo;
     }
+    // Filtros jerárquicos:
+    // - parentId explícito: solo esas subcategorías
+    // - soloRaices: solo categorías raíz (parentId=null) con hijos incluidos
+    if (filtros.parentId) {
+      where.parentId = filtros.parentId;
+    } else if (filtros.soloRaices) {
+      where.parentId = null;
+    }
     return this.prisma.categoriaGasto.findMany({
       where,
       orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
-      include: { subcategorias: { orderBy: { orden: 'asc' } }, aliases: true },
+      include: {
+        subcategorias: {
+          where: filtros.soloActivas ? { activo: true } : undefined,
+          orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
+        },
+        aliases: true,
+      },
     });
   }
 

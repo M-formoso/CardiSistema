@@ -12,12 +12,15 @@ export type Categoria = {
   tipo: TipoCategoria;
   vinculadaVehiculo: boolean;
   aliases?: Array<{ id: string; texto: string }>;
+  subcategorias?: Categoria[];
 };
 
 export type CategoriasFiltros = {
   tipo?: TipoCategoria;
   soloActivas?: boolean;
   vinculadaVehiculo?: boolean;
+  soloRaices?: boolean;
+  parentId?: string;
 };
 
 export type CategoriaCreateInput = {
@@ -26,6 +29,7 @@ export type CategoriaCreateInput = {
   orden?: number;
   tipo?: TipoCategoria;
   vinculadaVehiculo?: boolean;
+  parentId?: string | null;
 };
 
 export const categoriasService = {
@@ -42,6 +46,8 @@ export const categoriasService = {
             ...(filtros.vinculadaVehiculo !== undefined
               ? { vinculadaVehiculo: String(filtros.vinculadaVehiculo) }
               : {}),
+            ...(filtros.soloRaices ? { soloRaices: 'true' } : {}),
+            ...(filtros.parentId ? { parentId: filtros.parentId } : {}),
           };
     const { data } = await apiClient.get<Categoria[]>('/categorias', { params });
     return data;

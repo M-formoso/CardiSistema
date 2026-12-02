@@ -82,6 +82,11 @@ export function NuevoEgresoDialog({
   const [medioPago, setMedioPago] = useState<MedioPago>('EFECTIVO');
   const [beneficiarioId, setBeneficiarioId] = useState(beneficiarioInicialId ?? '');
   const [categoriaId, setCategoriaId] = useState('');
+  // Subcategoría elegida (reunión Dani 2/12). Si la categoría elegida tiene
+  // hijas, mostramos este selector y es el ID que viaja al backend; si no,
+  // viaja el ID de la categoría padre.
+  const [subcategoriaId, setSubcategoriaId] = useState('');
+  const [nuevaSubcatOpen, setNuevaSubcatOpen] = useState(false);
   const [descripcion, setDescripcion] = useState('');
   const [lineas, setLineas] = useState<Linea[]>(
     imputacionesSugeridas && imputacionesSugeridas.length > 0
@@ -143,6 +148,10 @@ export function NuevoEgresoDialog({
   );
   const chequeSel = chequesDisponibles.find((c) => c.id === chequeId);
   const categoriaSel = categorias.find((c) => c.id === categoriaId);
+  // ID que efectivamente se guarda en el movimiento: si eligió subcategoría,
+  // esa; si no, la categoría padre.
+  const categoriaIdFinal = subcategoriaId || categoriaId;
+  const subcategorias = categoriaSel?.subcategorias ?? [];
   // Si la categoría elegida tiene flag vinculadaVehiculo (ej: Seguro, Rentas
   // Automotor, Mecánica), el egreso se imputa a vehículos en vez de obras.
   const modoVehiculos = categoriaSel?.vinculadaVehiculo === true;
@@ -260,7 +269,7 @@ export function NuevoEgresoDialog({
           monto: totalNum,
           medioPago,
           beneficiarioId: beneficiarioId || undefined,
-          categoriaId: categoriaId || undefined,
+          categoriaId: categoriaIdFinal || undefined,
           descripcion: descripcion.trim() || undefined,
           chequeId: chequeId || undefined,
           vehiculos: vehiculosPayload,
@@ -297,7 +306,7 @@ export function NuevoEgresoDialog({
         monto: totalNum,
         medioPago,
         beneficiarioId: beneficiarioId || undefined,
-        categoriaId: categoriaId || undefined,
+        categoriaId: categoriaIdFinal || undefined,
         descripcion: descripcion.trim() || undefined,
         chequeId: chequeId || undefined,
         imputaciones,
@@ -564,10 +573,20 @@ export function NuevoEgresoDialog({
               <Combobox
                 options={categoriasOpts}
                 value={categoriaId}
-                onChange={setCategoriaId}
+                onChange={(v) => {
+                  setCategoriaId(v);
+                  setSubcategoriaId(''); // reset al cambiar padre
+                }}
                 placeholder="Elegí servicio…"
                 searchPlaceholder="Buscar (EPEC, Rentas, Seguros…)"
                 emptyText="Sin categorías de servicio. Creá una con + Nueva categoría."
+              />
+              <SubcategoriaSelector
+                categoriaSel={categoriaSel ?? null}
+                subcategorias={subcategorias}
+                subcategoriaId={subcategoriaId}
+                onSubcategoriaChange={setSubcategoriaId}
+                onNueva={() => setNuevaSubcatOpen(true)}
               />
               <p className="text-[11px] text-muted">
                 Si la categoría está vinculada a vehículos, el gasto se imputa a uno o varios
@@ -603,10 +622,20 @@ export function NuevoEgresoDialog({
               <Combobox
                 options={categoriasOpts}
                 value={categoriaId}
-                onChange={setCategoriaId}
+                onChange={(v) => {
+                  setCategoriaId(v);
+                  setSubcategoriaId(''); // reset al cambiar padre
+                }}
                 placeholder="Elegí categoría…"
                 searchPlaceholder="Buscar categoría…"
                 emptyText="Sin categorías generales. Creá una con + Nueva categoría."
+              />
+              <SubcategoriaSelector
+                categoriaSel={categoriaSel ?? null}
+                subcategorias={subcategorias}
+                subcategoriaId={subcategoriaId}
+                onSubcategoriaChange={setSubcategoriaId}
+                onNueva={() => setNuevaSubcatOpen(true)}
               />
             </div>
           )}
@@ -904,11 +933,164 @@ export function NuevoEgresoDialog({
           onClose={() => setNuevaCatOpen(false)}
           onCreada={(cat) => {
             setCategoriaId(cat.id);
+            setSubcategoriaId('');
             qc.invalidateQueries({ queryKey: ['categorias'] });
             setNuevaCatOpen(false);
           }}
         />
       )}
+      {nuevaSubcatOpen && categoriaSel && (
+        <NuevaSubcategoriaDialog
+          padre={categoriaSel}
+          onClose={() => setNuevaSubcatOpen(false)}
+          onCreada={(sub) => {
+            setSubcategoriaId(sub.id);
+            qc.invalidateQueries({ queryKey: ['categorias'] });
+            setNuevaSubcatOpen(false);
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+/**
+ * Selector de subcategoría para mostrar debajo del combo de categoría
+ * cuando la elegida tiene subcategorías. Si no tiene ninguna, muestra
+ * solo el link "+ Nueva subcategoría". Reunión Dani 2/12.
+ */
+function SubcategoriaSelector({
+  categoriaSel,
+  subcategorias,
+  subcategoriaId,
+  onSubcategoriaChange,
+  onNueva,
+}: {
+  categoriaSel: Categoria | null;
+  subcategorias: Categoria[];
+  subcategoriaId: string;
+  onSubcategoriaChange: (v: string) => void;
+  onNueva: () => void;
+}) {
+  if (!categoriaSel) return null;
+  if (subcategorias.length === 0) {
+    return (
+      <div className="flex items-center justify-end">
+        <button
+          type="button"
+          onClick={onNueva}
+          className="text-[11px] text-primary hover:underline"
+        >
+          + Agregar subcategoría a "{categoriaSel.nombre}"
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1 pl-3 border-l-2 border-primary/30">
+      <div className="flex items-center justify-between">
+        <Label className="text-[11px]">Subcategoría (opcional)</Label>
+        <button
+          type="button"
+          onClick={onNueva}
+          className="text-[11px] text-primary hover:underline"
+        >
+          + Nueva
+        </button>
+      </div>
+      <Combobox
+        options={subcategorias.map((s) => ({ value: s.id, label: s.nombre, hint: s.codigo }))}
+        value={subcategoriaId}
+        onChange={onSubcategoriaChange}
+        allLabel="Sin subcategoría"
+        placeholder="Elegí subcategoría…"
+        searchPlaceholder="Buscar…"
+        size="sm"
+      />
+    </div>
+  );
+}
+
+function NuevaSubcategoriaDialog({
+  padre,
+  onClose,
+  onCreada,
+}: {
+  padre: Categoria;
+  onClose: () => void;
+  onCreada: (cat: Categoria) => void;
+}) {
+  const [codigo, setCodigo] = useState('');
+  const [nombre, setNombre] = useState('');
+  const m = useMutation({
+    mutationFn: () =>
+      categoriasService.create({
+        codigo: codigo.trim().toUpperCase(),
+        nombre: nombre.trim(),
+        tipo: padre.tipo,
+        vinculadaVehiculo: padre.vinculadaVehiculo,
+        parentId: padre.id,
+      }),
+    onSuccess: (cat) => {
+      toast.success('Subcategoría creada');
+      onCreada(cat);
+    },
+    onError: (e) =>
+      toast.error(
+        (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
+          'No se pudo crear',
+      ),
+  });
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Nueva subcategoría de "{padre.nombre}"</DialogTitle>
+          <DialogDescription>
+            Hereda tipo ({padre.tipo}) y flag vehículo del padre. Al crear queda
+            seleccionada en el egreso.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!codigo.trim() || !nombre.trim()) return toast.error('Código y nombre son obligatorios');
+            m.mutate();
+          }}
+          className="space-y-3"
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label>Código *</Label>
+              <Input
+                value={codigo}
+                onChange={(e) =>
+                  setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))
+                }
+                placeholder="Ej: VIAT_PASAJE"
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Nombre *</Label>
+              <Input
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                placeholder="Ej: Viático pasajes"
+                required
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" type="button" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={m.isPending}>
+              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Crear'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
     </Dialog>
   );
 }
