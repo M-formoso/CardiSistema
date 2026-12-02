@@ -3,12 +3,15 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   Patch,
   Post,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
@@ -28,6 +31,32 @@ export class EmpleadosController {
   @RequirePermission('empleados', 'ver')
   findAll(@Query() filtros: FiltrosEmpleadoDto, @CurrentUser() user: AuthenticatedUser) {
     return this.empleados.findAll(filtros, user);
+  }
+
+  /** PDF de la nómina. `ids` es coma-separado opcional: si falta, todos activos. */
+  @Get('pdf')
+  @Header('Content-Type', 'application/pdf')
+  @RequirePermission('empleados', 'ver')
+  async pdfNomina(@Query('ids') ids: string | undefined, @Res() res: Response) {
+    const idsArr = ids
+      ? ids.split(',').map((s) => s.trim()).filter(Boolean)
+      : undefined;
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="nomina-${new Date().toISOString().slice(0, 10)}.pdf"`,
+    );
+    await this.empleados.renderNominaPdf(idsArr, res);
+  }
+
+  @Get(':id/pdf-ficha')
+  @Header('Content-Type', 'application/pdf')
+  @RequirePermission('empleados', 'ver')
+  async pdfFicha(@Param('id') id: string, @Res() res: Response) {
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="empleado-${id}.pdf"`,
+    );
+    await this.empleados.renderFichaPdf(id, res);
   }
 
   @Get(':id')

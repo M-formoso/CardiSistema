@@ -138,4 +138,24 @@ export const empleadosService = {
         }>
       >(`/empleados/${id}/prestamos`)
     ).data,
+
+  /**
+   * PDF de la nómina (todos activos o solo los IDs pasados).
+   * Devuelve el blob — usar URL.createObjectURL + window.open para mostrar.
+   */
+  pdfNominaBlob: async (ids?: string[]) => {
+    const params = ids && ids.length > 0 ? { ids: ids.join(',') } : undefined;
+    const res = await apiClient.get('/empleados/pdf', {
+      params,
+      responseType: 'blob',
+    });
+    return res.data as Blob;
+  },
+
+  pdfFichaBlob: async (id: string) => {
+    const res = await apiClient.get(`/empleados/${id}/pdf-ficha`, {
+      responseType: 'blob',
+    });
+    return res.data as Blob;
+  },
 };

@@ -1,5 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, TipoBeneficiario } from '@prisma/client';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { Writable } from 'node:stream';
+import PDFDocument from 'pdfkit';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
@@ -372,6 +376,332 @@ export class EmpleadosService {
       origen: 'legajo' as const,
       vigenteDesde: null,
     };
+  }
+
+  // ================= PDF ==================
+
+  /**
+   * PDF de la nómina de empleados. Si vienen `ids`, solo esos; si no, todos
+   * los activos ordenados por nombre. Reunión Dani 2/12.
+   */
+  async renderNominaPdf(ids: string[] | undefined, out: Writable) {
+    const where: Prisma.BeneficiarioWhereInput = {
+      tipo: TipoBeneficiario.EMPLEADO,
+      activo: true,
+    };
+    if (ids && ids.length > 0) where.id = { in: ids };
+
+    const empleados = await this.prisma.beneficiario.findMany({
+      where,
+      orderBy: [{ nombre: 'asc' }],
+      include: {
+        legajo: {
+          include: {
+            empresa: { select: { nombre: true } },
+            categoria: { select: { codigo: true, nombre: true } },
+          },
+        },
+      },
+    });
+
+    const logoPath = this.resolverLogoPath();
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 30 });
+    doc.pipe(out);
+
+    const PRIMARY = '#4390B6';
+    const TEXT = '#111827';
+    const MUTED = '#6b7280';
+
+    // Header
+    if (logoPath) {
+      try {
+        doc.image(logoPath, 30, 22, { width: 25 });
+      } catch {
+        // ignorar
+      }
+    }
+    doc.fontSize(15).fillColor(TEXT).text('Nómina de empleados', 65, 24);
+    doc
+      .fontSize(7.5)
+      .fillColor(MUTED)
+      .text(
+        `Generado el ${new Date().toLocaleString('es-AR')} · ${empleados.length} empleado${empleados.length === 1 ? '' : 's'}`,
+        65,
+        43,
+      );
+    doc.moveTo(30, 60).lineTo(doc.page.width - 30, 60).strokeColor(PRIMARY).lineWidth(1).stroke();
+
+    // Tabla
+    const columnas = [
+      { label: 'Nombre y apellido', x: 30, w: 195 },
+      { label: 'CUIT', x: 230, w: 90 },
+      { label: 'DNI', x: 325, w: 65 },
+      { label: 'Empresa', x: 395, w: 70 },
+      { label: 'Categoría', x: 470, w: 90 },
+      { label: 'Jornal', x: 565, w: 70, align: 'right' as const },
+      { label: 'Hora extra', x: 640, w: 70, align: 'right' as const },
+      { label: 'Situación', x: 715, w: 90 },
+    ];
+
+    let y = 75;
+    doc.font('Helvetica-Bold').fontSize(8).fillColor(PRIMARY);
+    for (const c of columnas) {
+      doc.text(c.label, c.x, y, { width: c.w, align: c.align ?? 'left', lineBreak: false });
+    }
+    y += 12;
+    doc.moveTo(30, y).lineTo(doc.page.width - 30, y).strokeColor('#e5e7eb').lineWidth(0.4).stroke();
+    y += 4;
+
+    const truncar = (s: string, maxW: number): string => {
+      const maxChars = Math.floor(maxW / 3.3);
+      if (s.length <= maxChars) return s;
+      return s.slice(0, maxChars - 1).trimEnd() + '…';
+    };
+    const fmtMonto = (v: Prisma.Decimal | null | undefined): string => {
+      if (!v) return '—';
+      return '$ ' + Number(v).toLocaleString('es-AR');
+    };
+
+    doc.font('Helvetica').fontSize(8).fillColor(TEXT);
+    for (const e of empleados) {
+      if (y > doc.page.height - 50) {
+        doc.addPage({ size: 'A4', layout: 'landscape', margin: 30 });
+        y = 30;
+        doc.font('Helvetica-Bold').fontSize(8).fillColor(PRIMARY);
+        for (const c of columnas) {
+          doc.text(c.label, c.x, y, { width: c.w, align: c.align ?? 'left', lineBreak: false });
+        }
+        y += 12;
+        doc.moveTo(30, y).lineTo(doc.page.width - 30, y).strokeColor('#e5e7eb').lineWidth(0.4).stroke();
+        y += 4;
+        doc.font('Helvetica').fontSize(8).fillColor(TEXT);
+      }
+      const l = e.legajo;
+      const sit = l?.situacionFiscal === 'BLANCO' ? 'Declarado' : 'No declarado';
+      doc.fillColor(TEXT);
+      doc.text(truncar(e.nombre, 195), 30, y, { width: 195, lineBreak: false });
+      doc.fillColor(MUTED).text(e.cuitCuil ?? '—', 230, y, { width: 90, lineBreak: false });
+      doc.text(l?.dni ?? '—', 325, y, { width: 65, lineBreak: false });
+      doc.text(truncar(l?.empresa?.nombre ?? '—', 70), 395, y, { width: 70, lineBreak: false });
+      doc.text(truncar(l?.categoria?.nombre ?? '—', 90), 470, y, { width: 90, lineBreak: false });
+      doc.fillColor(TEXT).text(fmtMonto(l?.jornal), 565, y, { width: 70, align: 'right', lineBreak: false });
+      doc.text(fmtMonto(l?.valorHoraExtra), 640, y, { width: 70, align: 'right', lineBreak: false });
+      doc
+        .fillColor(l?.situacionFiscal === 'BLANCO' ? '#047857' : MUTED)
+        .text(sit, 715, y, { width: 90, lineBreak: false });
+      y += 14;
+    }
+
+    doc.end();
+  }
+
+  /**
+   * PDF ficha individual de un empleado. Datos personales + jornal actual
+   * + historial de jornales + últimas liquidaciones + préstamos vigentes.
+   * Reunión Dani 2/12.
+   */
+  async renderFichaPdf(id: string, out: Writable) {
+    const emp = await this.prisma.beneficiario.findUnique({
+      where: { id },
+      include: {
+        legajo: {
+          include: {
+            empresa: { select: { nombre: true } },
+            categoria: { select: { codigo: true, nombre: true } },
+            historialJornales: { orderBy: { vigenteDesde: 'desc' }, take: 20 },
+          },
+        },
+      },
+    });
+    if (!emp || emp.tipo !== TipoBeneficiario.EMPLEADO) {
+      throw new NotFoundException('Empleado no encontrado');
+    }
+
+    const prestamos = await this.prisma.prestamoEmpleado.findMany({
+      where: { beneficiarioId: id },
+      orderBy: [{ estado: 'asc' }, { fecha: 'desc' }],
+      take: 20,
+    });
+    const liqItems = await this.prisma.liquidacionItem.findMany({
+      where: { beneficiarioId: id },
+      include: {
+        liquidacion: {
+          select: {
+            semanaInicio: true,
+            semanaFin: true,
+            estado: true,
+            obra: { select: { nombre: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+
+    const logoPath = this.resolverLogoPath();
+    const doc = new PDFDocument({ size: 'A4', margin: 40 });
+    doc.pipe(out);
+
+    const PRIMARY = '#4390B6';
+    const TEXT = '#111827';
+    const MUTED = '#6b7280';
+
+    // Header
+    if (logoPath) {
+      try {
+        doc.image(logoPath, 40, 32, { width: 30 });
+      } catch {
+        // ignorar
+      }
+    }
+    doc.fontSize(16).fillColor(TEXT).text('Ficha de empleado', 80, 34);
+    doc
+      .fontSize(8)
+      .fillColor(MUTED)
+      .text(`Generada el ${new Date().toLocaleString('es-AR')}`, 80, 54);
+    doc.moveTo(40, 72).lineTo(doc.page.width - 40, 72).strokeColor(PRIMARY).lineWidth(1).stroke();
+
+    // Nombre grande
+    doc.fontSize(18).fillColor(PRIMARY).text(emp.nombre, 40, 85);
+
+    const l = emp.legajo;
+    const fmtFecha = (d: Date | null | undefined): string =>
+      d ? new Date(d).toLocaleDateString('es-AR') : '—';
+    const fmtMonto = (v: Prisma.Decimal | null | undefined): string =>
+      v ? '$ ' + Number(v).toLocaleString('es-AR') : '—';
+
+    // Datos personales (2 columnas)
+    const col1 = 40, col2 = 310;
+    let y = 118;
+    doc.fontSize(9);
+    const campo = (x: number, yy: number, label: string, value: string) => {
+      doc.fillColor(MUTED).text(label, x, yy);
+      doc.fillColor(TEXT).text(value, x, yy + 11);
+    };
+    campo(col1, y, 'CUIT / CUIL', emp.cuitCuil ?? '—');
+    campo(col2, y, 'DNI', l?.dni ?? '—');
+    y += 32;
+    campo(col1, y, 'Empresa', l?.empresa?.nombre ?? '—');
+    campo(col2, y, 'Categoría', l?.categoria?.nombre ?? '—');
+    y += 32;
+    campo(col1, y, 'Fecha de ingreso', fmtFecha(l?.fechaIngreso));
+    campo(col2, y, 'Fecha de nacimiento', fmtFecha(l?.fechaNacimiento));
+    y += 32;
+    campo(col1, y, 'Género', l?.genero ?? '—');
+    campo(
+      col2,
+      y,
+      'Situación fiscal',
+      l?.situacionFiscal === 'BLANCO' ? 'Declarado' : 'No declarado',
+    );
+    y += 32;
+    campo(col1, y, 'Jornal actual', fmtMonto(l?.jornal));
+    campo(col2, y, 'Valor hora extra', fmtMonto(l?.valorHoraExtra));
+    y += 40;
+
+    // Historial de jornales
+    doc
+      .moveTo(40, y - 8)
+      .lineTo(doc.page.width - 40, y - 8)
+      .strokeColor('#e5e7eb')
+      .stroke();
+    doc.fontSize(11).fillColor(PRIMARY).text('Historial de jornales', 40, y);
+    y += 18;
+    if (!l?.historialJornales || l.historialJornales.length === 0) {
+      doc.fontSize(9).fillColor(MUTED).text('Sin historial cargado.', 40, y);
+      y += 16;
+    } else {
+      doc.fontSize(8).fillColor(MUTED);
+      doc.text('Desde', 40, y);
+      doc.text('Jornal', 150, y, { width: 100, align: 'right' });
+      doc.text('Hora extra', 260, y, { width: 100, align: 'right' });
+      doc.text('Motivo', 370, y);
+      y += 12;
+      doc.fillColor(TEXT).fontSize(8);
+      for (const h of l.historialJornales) {
+        if (y > doc.page.height - 60) {
+          doc.addPage({ size: 'A4', margin: 40 });
+          y = 40;
+        }
+        doc.text(fmtFecha(h.vigenteDesde), 40, y, { lineBreak: false });
+        doc.text(fmtMonto(h.jornal), 150, y, { width: 100, align: 'right', lineBreak: false });
+        doc.text(fmtMonto(h.valorHoraExtra), 260, y, { width: 100, align: 'right', lineBreak: false });
+        doc.text(h.motivo ?? '—', 370, y, { width: 180, lineBreak: false });
+        y += 13;
+      }
+    }
+
+    // Préstamos vigentes
+    y += 14;
+    const prestVigentes = prestamos.filter((p) => p.estado === 'VIGENTE');
+    doc.fontSize(11).fillColor(PRIMARY).text(`Préstamos (${prestVigentes.length} vigente${prestVigentes.length === 1 ? '' : 's'})`, 40, y);
+    y += 18;
+    if (prestamos.length === 0) {
+      doc.fontSize(9).fillColor(MUTED).text('Sin préstamos.', 40, y);
+      y += 16;
+    } else {
+      doc.fontSize(8).fillColor(MUTED);
+      doc.text('Fecha', 40, y);
+      doc.text('Monto original', 130, y, { width: 100, align: 'right' });
+      doc.text('Saldo pendiente', 240, y, { width: 100, align: 'right' });
+      doc.text('Estado', 360, y);
+      y += 12;
+      doc.fillColor(TEXT).fontSize(8);
+      for (const p of prestamos) {
+        if (y > doc.page.height - 60) {
+          doc.addPage({ size: 'A4', margin: 40 });
+          y = 40;
+        }
+        doc.text(fmtFecha(p.fecha), 40, y, { lineBreak: false });
+        doc.text(fmtMonto(p.monto), 130, y, { width: 100, align: 'right', lineBreak: false });
+        doc.text(fmtMonto(p.saldoPendiente), 240, y, { width: 100, align: 'right', lineBreak: false });
+        doc.text(p.estado, 360, y, { lineBreak: false });
+        y += 13;
+      }
+    }
+
+    // Últimas liquidaciones
+    y += 14;
+    doc.fontSize(11).fillColor(PRIMARY).text(`Últimas liquidaciones (${liqItems.length})`, 40, y);
+    y += 18;
+    if (liqItems.length === 0) {
+      doc.fontSize(9).fillColor(MUTED).text('Sin liquidaciones cargadas.', 40, y);
+      y += 16;
+    } else {
+      doc.fontSize(8).fillColor(MUTED);
+      doc.text('Semana', 40, y);
+      doc.text('Obra', 180, y);
+      doc.text('A pagar', 360, y, { width: 100, align: 'right' });
+      doc.text('Estado', 470, y);
+      y += 12;
+      doc.fillColor(TEXT).fontSize(8);
+      for (const it of liqItems) {
+        if (y > doc.page.height - 60) {
+          doc.addPage({ size: 'A4', margin: 40 });
+          y = 40;
+        }
+        const semana = `${fmtFecha(it.liquidacion.semanaInicio)} - ${fmtFecha(it.liquidacion.semanaFin)}`;
+        doc.text(semana, 40, y, { width: 140, lineBreak: false });
+        doc.text(it.liquidacion.obra.nombre, 180, y, { width: 170, lineBreak: false });
+        doc.text(fmtMonto(it.aPagar), 360, y, { width: 100, align: 'right', lineBreak: false });
+        doc.text(it.liquidacion.estado, 470, y, { lineBreak: false });
+        y += 13;
+      }
+    }
+
+    doc.end();
+  }
+
+  private resolverLogoPath(): string | null {
+    const candidatos = [
+      path.resolve(process.cwd(), 'assets/brand/logo.png'),
+      path.resolve(process.cwd(), '../assets/brand/logo.png'),
+      path.resolve(__dirname, '../../../../../assets/brand/logo.png'),
+    ];
+    for (const p of candidatos) {
+      if (fs.existsSync(p)) return p;
+    }
+    return null;
   }
 
   // ---------- helpers ----------

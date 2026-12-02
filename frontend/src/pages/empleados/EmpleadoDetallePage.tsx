@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import {
   ArrowLeft,
   Loader2,
+  Printer,
   TrendingUp,
   Briefcase,
   Mail,
@@ -105,10 +106,29 @@ export function EmpleadoDetallePage() {
             {legajo?.empresa ? ` · ${legajo.empresa.nombre}` : ''}
           </p>
         </div>
-        <Button variant="outline" onClick={() => setActualizarJornalOpen(true)}>
-          <TrendingUp className="h-4 w-4 mr-1" />
-          Jornales y actualizaciones
-        </Button>
+        <div className="flex gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            onClick={async () => {
+              try {
+                const blob = await empleadosService.pdfFichaBlob(id!);
+                const url = URL.createObjectURL(blob);
+                window.open(url, '_blank');
+                setTimeout(() => URL.revokeObjectURL(url), 30_000);
+              } catch {
+                toast.error('No se pudo generar el PDF');
+              }
+            }}
+            title="Imprimir ficha de este empleado"
+          >
+            <Printer className="h-4 w-4 mr-1" />
+            Imprimir ficha
+          </Button>
+          <Button variant="outline" onClick={() => setActualizarJornalOpen(true)}>
+            <TrendingUp className="h-4 w-4 mr-1" />
+            Jornales y actualizaciones
+          </Button>
+        </div>
       </div>
 
       {/* Resumen rápido */}

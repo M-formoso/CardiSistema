@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2, ExternalLink, Tags } from 'lucide-react';
+import { Loader2, Plus, Printer, Trash2, ExternalLink, Tags } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -44,6 +44,28 @@ export function EmpleadosPage() {
   const [filtroCategoria, setFiltroCategoria] = useState('');
   const [filtroObra, setFiltroObra] = useState('');
   const [filtroSituacion, setFiltroSituacion] = useState<SituacionFiscal | ''>('');
+
+  // Selección múltiple para imprimir nómina — reunión Dani 2/12
+  const [seleccionados, setSeleccionados] = useState<Set<string>>(new Set());
+  const toggleSeleccionado = (id: string) => {
+    setSeleccionados((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const imprimirNomina = async (ids?: string[]) => {
+    try {
+      const blob = await empleadosService.pdfNominaBlob(ids);
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      toast.error('No se pudo generar el PDF');
+    }
+  };
 
   const { data: empresas = [] } = useQuery({
     queryKey: ['empresas', { activo: true }],
@@ -94,6 +116,25 @@ export function EmpleadosPage() {
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
+          {seleccionados.size > 0 ? (
+            <Button
+              variant="outline"
+              onClick={() => imprimirNomina([...seleccionados])}
+              title={`Imprimir PDF con los ${seleccionados.size} seleccionados`}
+            >
+              <Printer className="h-4 w-4 mr-1" />
+              Imprimir {seleccionados.size} seleccionado{seleccionados.size === 1 ? '' : 's'}
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              onClick={() => imprimirNomina()}
+              title="Imprimir nómina completa (todos los empleados activos)"
+            >
+              <Printer className="h-4 w-4 mr-1" />
+              Imprimir nómina
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setGestionCategorias(true)}>
             <Tags className="h-4 w-4 mr-1" />
             Categorías
@@ -151,6 +192,25 @@ export function EmpleadosPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-8">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 accent-primary cursor-pointer"
+                  title="Seleccionar todos los visibles"
+                  checked={list.length > 0 && list.every((e) => seleccionados.has(e.id))}
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked;
+                    setSeleccionados((prev) => {
+                      const next = new Set(prev);
+                      list.forEach((emp) => {
+                        if (checked) next.add(emp.id);
+                        else next.delete(emp.id);
+                      });
+                      return next;
+                    });
+                  }}
+                />
+              </TableHead>
               <TableHead>Nombre</TableHead>
               <TableHead>Categoría</TableHead>
               <TableHead>Empresa</TableHead>
@@ -163,7 +223,7 @@ export function EmpleadosPage() {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted py-8">
+                <TableCell colSpan={8} className="text-center text-muted py-8">
                   <Loader2 className="inline h-4 w-4 animate-spin mr-2" />
                   Cargando…
                 </TableCell>
@@ -171,7 +231,7 @@ export function EmpleadosPage() {
             )}
             {!isLoading && list.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted py-8">
+                <TableCell colSpan={8} className="text-center text-muted py-8">
                   Sin empleados con esos filtros.
                 </TableCell>
               </TableRow>
@@ -179,7 +239,20 @@ export function EmpleadosPage() {
             {list.map((emp) => {
               const obraActual = obras.find((o) => o.id === emp.legajo?.obraActualId);
               return (
-                <TableRow key={emp.id} className="cursor-pointer hover:bg-muted/5" onClick={() => nav(`/empleados/${emp.id}`)}>
+                <TableRow
+                  key={emp.id}
+                  className={`cursor-pointer hover:bg-muted/5 ${seleccionados.has(emp.id) ? 'bg-primary/5' : ''}`}
+                  onClick={() => nav(`/empleados/${emp.id}`)}
+                >
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 accent-primary cursor-pointer"
+                      checked={seleccionados.has(emp.id)}
+                      onChange={() => toggleSeleccionado(emp.id)}
+                      aria-label={`Seleccionar ${emp.nombre}`}
+                    />
+                  </TableCell>
                   <TableCell className="font-medium">
                     <div className="hover:underline">{emp.nombre}</div>
                     <div className="text-xs text-muted font-mono">
