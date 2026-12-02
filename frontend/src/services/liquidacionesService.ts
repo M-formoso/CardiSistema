@@ -8,6 +8,7 @@ export type TipoConcepto =
   | 'JORNAL_ESPECIAL'
   | 'HORAS_EXTRA'
   | 'VIATICO'
+  | 'BONO'
   | 'VACACIONES'
   | 'CERTIFICACION'
   | 'SUELDO'
@@ -143,6 +144,7 @@ export const SIGNO_CONCEPTO: Record<TipoConcepto, 1 | -1 | 0> = {
   JORNAL_ESPECIAL: 1,
   HORAS_EXTRA: 1,
   VIATICO: 1,
+  BONO: 1,
   VACACIONES: 1,
   CERTIFICACION: 1,
   SUELDO: 1,
@@ -158,6 +160,7 @@ export const ETIQUETA_CONCEPTO: Record<TipoConcepto, string> = {
   JORNAL_ESPECIAL: 'Jornal especial',
   HORAS_EXTRA: 'Horas extra',
   VIATICO: 'Viático',
+  BONO: 'Bono / Extra',
   VACACIONES: 'Vacaciones',
   CERTIFICACION: 'Certificación',
   SUELDO: 'Sueldo',

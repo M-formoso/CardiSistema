@@ -229,6 +229,11 @@ export function CertificacionesPage() {
  * distinta. Se guarda como concepto CERTIFICACION con obraId + descripción. */
 type LineaPorTanto = { obraId: string; monto: string; descripcion: string };
 
+/** Viático o bono/extra por persona. obraId opcional: si falta, usa la
+ *  obra principal de la certificación. Varias líneas permiten repartir
+ *  entre obras cuando es subcontratista multi-obra (reunión Dani 2/12). */
+type LineaExtra = { obraId: string; monto: string; descripcion: string };
+
 /** Préstamo nuevo a entregar en la misma cert (opcional por empleado). */
 type PrestamoNuevo = { monto: string; cuotas: string };
 
@@ -241,6 +246,8 @@ type EmpleadoCargado = {
   horasExtras: string;
   descripcion: string;
   lineasPorTanto: LineaPorTanto[];
+  viaticos: LineaExtra[];
+  bonos: LineaExtra[];
   prestamoNuevo: PrestamoNuevo | null;
   /** prestamoId → monto a aplicar esta semana. Vacío/0 = no aplicar. */
   aplicacionesPrestamo: Record<string, string>;
@@ -307,12 +314,23 @@ function NuevaCertificacionWizard({
         const d = Number(e.dias) || 0;
         const h = Number(e.horasExtras) || 0;
         const porTanto = e.lineasPorTanto.reduce((s, l) => s + (Number(l.monto) || 0), 0);
+        const viat = e.viaticos.reduce((s, l) => s + (Number(l.monto) || 0), 0);
+        const bono = e.bonos.reduce((s, l) => s + (Number(l.monto) || 0), 0);
         const prestEntregado = Number(e.prestamoNuevo?.monto) || 0;
         const prestAplicado = Object.values(e.aplicacionesPrestamo).reduce(
           (s, v) => s + (Number(v) || 0),
           0,
         );
-        return acc + d * e.jornal + h * e.valorHoraExtra + porTanto + prestEntregado - prestAplicado;
+        return (
+          acc +
+          d * e.jornal +
+          h * e.valorHoraExtra +
+          porTanto +
+          viat +
+          bono +
+          prestEntregado -
+          prestAplicado
+        );
       }, 0),
     [seleccionados],
   );
@@ -338,6 +356,8 @@ function NuevaCertificacionWizard({
           horasExtras: '',
           descripcion: '',
           lineasPorTanto: [],
+          viaticos: [],
+          bonos: [],
           prestamoNuevo: null,
           aplicacionesPrestamo: {},
         },
@@ -366,12 +386,21 @@ function NuevaCertificacionWizard({
         const porTantoValidas = s.lineasPorTanto.filter(
           (l) => l.obraId && Number(l.monto) > 0,
         );
+        const viatValidos = s.viaticos.filter((l) => Number(l.monto) > 0);
+        const bonosValidos = s.bonos.filter((l) => Number(l.monto) > 0);
         const prestamoEntr = Number(s.prestamoNuevo?.monto) || 0;
-        return d <= 0 && h <= 0 && porTantoValidas.length === 0 && prestamoEntr <= 0;
+        return (
+          d <= 0 &&
+          h <= 0 &&
+          porTantoValidas.length === 0 &&
+          viatValidos.length === 0 &&
+          bonosValidos.length === 0 &&
+          prestamoEntr <= 0
+        );
       });
       if (sinPago.length > 0) {
         throw new Error(
-          `Cargá días, horas, líneas por tanto o un préstamo para: ${sinPago.map((s) => s.nombre).join(', ')}`,
+          `Cargá días, horas, líneas por tanto, viáticos, bonos o un préstamo para: ${sinPago.map((s) => s.nombre).join(', ')}`,
         );
       }
       // Validar que las líneas por tanto con monto tengan obra
@@ -428,6 +457,31 @@ function NuevaCertificacionWizard({
               tipo: 'CERTIFICACION',
               descripcion: l.descripcion.trim() || 'Trabajo por tanto',
               obraId: l.obraId,
+              monto: m,
+            });
+          }
+        }
+        // Viáticos → VIATICO. obraId opcional: si falta, usa la obra principal
+        // de la cert (el service reparte según imputaciones). Reunión 2/12.
+        for (const l of s.viaticos) {
+          const m = Number(l.monto) || 0;
+          if (m > 0) {
+            conceptos.push({
+              tipo: 'VIATICO',
+              descripcion: l.descripcion.trim() || 'Viáticos',
+              obraId: l.obraId || undefined,
+              monto: m,
+            });
+          }
+        }
+        // Bonos / extras → BONO. Ej. bono navideño, pago extraordinario.
+        for (const l of s.bonos) {
+          const m = Number(l.monto) || 0;
+          if (m > 0) {
+            conceptos.push({
+              tipo: 'BONO',
+              descripcion: l.descripcion.trim() || 'Bono / extra',
+              obraId: l.obraId || undefined,
               monto: m,
             });
           }
@@ -802,6 +856,35 @@ function NuevaCertificacionWizard({
                         </div>
                       )}
 
+                      {/* Viáticos y bonos — reunión Dani 2/12. Se registran y
+                          suman al bruto, pero visualmente separados para que
+                          Dani vea "qué de lo que le pagué son viáticos y qué
+                          son bonos" en el detalle del contratista. */}
+                      <ExtrasBlock
+                        titulo="Viáticos"
+                        descripcionDefault="Viáticos"
+                        tono="warning"
+                        hint="Se registran pero son un gasto interno (no se agregan a la cta cte del contratista)."
+                        lineas={s.viaticos}
+                        obrasOpts={obrasOpts}
+                        obraPrincipalLabel={obras.find((o) => o.id === obraId)?.nombre}
+                        onChange={(nuevas) =>
+                          actualizarEmpleado(s.empleadoId, { viaticos: nuevas })
+                        }
+                      />
+                      <ExtrasBlock
+                        titulo="Bonos / Extras"
+                        descripcionDefault="Bono"
+                        tono="success"
+                        hint="Pagos extraordinarios (ej. bono navideño). Suman al pago de la semana."
+                        lineas={s.bonos}
+                        obrasOpts={obrasOpts}
+                        obraPrincipalLabel={obras.find((o) => o.id === obraId)?.nombre}
+                        onChange={(nuevas) =>
+                          actualizarEmpleado(s.empleadoId, { bonos: nuevas })
+                        }
+                      />
+
                       <PrestamosBlock
                         empleado={s}
                         vigentes={prestamosPorEmpleado[s.empleadoId] ?? []}
@@ -878,6 +961,90 @@ function mondayOfWeek(d: Date): Date {
  *   cantidad de cuotas semanales. Se crea al confirmar la cert, y en la
  *   semana siguiente ya aparece como vigente con cuota sugerida.
  */
+/**
+ * Bloque reutilizable para "Viáticos" y "Bonos / Extras" dentro del wizard
+ * de certificación. N líneas con obra opcional (si falta, usa la obra
+ * principal de la cert) + monto + descripción. Reunión Dani 2/12.
+ */
+function ExtrasBlock({
+  titulo,
+  descripcionDefault,
+  tono,
+  hint,
+  lineas,
+  obrasOpts,
+  obraPrincipalLabel,
+  onChange,
+}: {
+  titulo: string;
+  descripcionDefault: string;
+  tono: 'warning' | 'success';
+  hint: string;
+  lineas: LineaExtra[];
+  obrasOpts: Array<{ value: string; label: string }>;
+  obraPrincipalLabel?: string;
+  onChange: (nuevas: LineaExtra[]) => void;
+}) {
+  const colorBorde = tono === 'warning' ? 'border-warning/40 bg-warning/5' : 'border-success/40 bg-success/5';
+  const colorTxt = tono === 'warning' ? 'text-warning' : 'text-success';
+  return (
+    <div className={`rounded-md border ${colorBorde} p-3 space-y-2`}>
+      <div className="flex items-center justify-between">
+        <Label className={`text-xs font-semibold uppercase tracking-wide ${colorTxt}`}>
+          {titulo}
+        </Label>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onChange([...lineas, { obraId: '', monto: '', descripcion: '' }])}
+        >
+          <Plus className="h-3 w-3 mr-1" />
+          Agregar {titulo.toLowerCase().split(' ')[0]}
+        </Button>
+      </div>
+      {lineas.length === 0 && (
+        <p className="text-[11px] text-muted italic">{hint}</p>
+      )}
+      {lineas.map((l, idx) => (
+        <div key={idx} className="grid grid-cols-[1fr_120px_1.5fr_auto] gap-2 items-center">
+          <Combobox
+            options={obrasOpts}
+            value={l.obraId}
+            onChange={(v) => onChange(lineas.map((x, i) => (i === idx ? { ...x, obraId: v } : x)))}
+            placeholder={obraPrincipalLabel ? `Obra principal: ${obraPrincipalLabel}` : 'Obra (opcional)'}
+            allLabel="Obra principal de la cert"
+            size="sm"
+          />
+          <MoneyInput
+            value={l.monto}
+            onChange={(v) => onChange(lineas.map((x, i) => (i === idx ? { ...x, monto: v } : x)))}
+            placeholder="Monto"
+            className="h-8"
+          />
+          <Input
+            value={l.descripcion}
+            onChange={(e) =>
+              onChange(lineas.map((x, i) => (i === idx ? { ...x, descripcion: e.target.value } : x)))
+            }
+            placeholder={descripcionDefault}
+            className="h-8 text-xs"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => onChange(lineas.filter((_, i) => i !== idx))}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function PrestamosBlock({
   empleado,
   vigentes,

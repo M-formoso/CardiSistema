@@ -35,6 +35,7 @@ const SIGNO_POR_TIPO: Record<TipoConceptoLiquidacion, 1 | -1 | 0> = {
   JORNAL_ESPECIAL: 1,
   HORAS_EXTRA: 1,
   VIATICO: 1,
+  BONO: 1, // bonos/extras (ej: aguinaldo, bono navideño) — reunión Dani 2/12
   VACACIONES: 1,
   CERTIFICACION: 1,
   SUELDO: 1,
