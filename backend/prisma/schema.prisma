@@ -472,6 +472,8 @@ model EmpleadoLegajo {
   id              String          @id @default(uuid())
   beneficiarioId  String          @unique
   fechaIngreso    DateTime        @db.Date
+  fechaNacimiento DateTime?       @db.Date
+  genero          String?         // "M" | "F" | "O" — texto libre corto
   dni             String?
   empresaId       String?
   categoriaId     String?
