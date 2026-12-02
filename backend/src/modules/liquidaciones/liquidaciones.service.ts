@@ -362,6 +362,14 @@ export class LiquidacionesService {
     // Agrupar positivos por obra para las imputaciones
     const imputacionesPorObra = this.calcularImputacionesPorObra(liq, montoAPagar);
 
+    // Beneficiario del movimiento (reunión Dani 2/12): si la liquidación tiene
+    // UN solo item (ej. una certificación individual a Paez), el movimiento
+    // debe llevar ese beneficiario para poder filtrar después en Billetera.
+    // Si hay varios items (liquidación semanal con N empleados), no hay un
+    // beneficiario único — queda en null.
+    const beneficiarioMov =
+      liq.items.length === 1 ? liq.items[0].beneficiarioId ?? null : null;
+
     return this.prisma.$transaction(async (tx) => {
       const grupoId = randomUUID();
       const montoNum = Number(montoAPagar.toFixed(2));
@@ -385,6 +393,7 @@ export class LiquidacionesService {
           montoArs: new Prisma.Decimal(montoArs),
           montoUsd: new Prisma.Decimal(montoUsd),
           categoriaId: dto.categoriaId ?? null,
+          beneficiarioId: beneficiarioMov,
           grupoId,
           origen: OrigenMovimiento.LIQUIDACION,
           origenId: liq.id,

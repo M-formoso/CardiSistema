@@ -1162,7 +1162,7 @@ function SelectorCajaConSaldo({
         </span>
         <span className="text-xs text-white/55 shrink-0">{simbolo}</span>
         <div className={`flex-1 min-w-0 ${neg ? 'text-red-300' : 'text-white'}`}>
-          <FitText className="font-bold" maxSize={26} minSize={14}>
+          <FitText className="font-bold" maxSize={20} minSize={12}>
             {nfmt}
           </FitText>
         </div>
@@ -1171,10 +1171,10 @@ function SelectorCajaConSaldo({
       <button
         type="button"
         onClick={onAbrirCartera}
-        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-colors shrink-0"
+        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition-colors shrink-0"
         title="Ver cartera de cheques con filtros por fecha"
       >
-        <ScrollText className="h-3.5 w-3.5" />
+        <ScrollText className="h-3 w-3" />
         Cartera de cheques
       </button>
       {/* El prop `nombreAMostrar` se mantiene para accessibility pero
@@ -1240,8 +1240,8 @@ function NuevoMenu({
 
   return (
     <div ref={ref} className="relative">
-      <Button onClick={() => setOpen((v) => !v)} className="shadow-lg">
-        <Plus className="h-4 w-4 mr-1" /> Nuevo <ChevronDown className="h-3 w-3 ml-1" />
+      <Button size="sm" onClick={() => setOpen((v) => !v)} className="h-8 text-xs shadow-lg">
+        <Plus className="h-3.5 w-3.5 mr-1" /> Nuevo <ChevronDown className="h-3 w-3 ml-1" />
       </Button>
       {open && (
         <div className="absolute right-0 top-full mt-2 w-64 bg-card border border-border rounded-lg shadow-xl z-30 overflow-hidden text-foreground">
@@ -1314,10 +1314,11 @@ function HerramientasMenu({
     <div ref={ref} className="relative">
       <Button
         variant="outline"
+        size="sm"
         onClick={() => setOpen((v) => !v)}
-        className="bg-white/10 border-white/20 text-white hover:bg-white/20"
+        className="h-8 text-xs bg-white/10 border-white/20 text-white hover:bg-white/20"
       >
-        <Settings2 className="h-4 w-4 mr-1" /> Herramientas{' '}
+        <Settings2 className="h-3.5 w-3.5 mr-1" /> Herramientas{' '}
         <ChevronDown className="h-3 w-3 ml-1" />
       </Button>
       {open && (

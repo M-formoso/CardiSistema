@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Loader2, Plus, ExternalLink, Search, Check, X, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Combobox } from '@/components/ui/combobox';
@@ -757,20 +758,17 @@ function NuevaCertificacionWizard({
                                 placeholder="Obra…"
                                 size="sm"
                               />
-                              <Input
-                                type="number"
-                                step="0.01"
-                                min="0"
+                              <MoneyInput
                                 value={l.monto}
-                                onChange={(e) =>
+                                onChange={(v) =>
                                   actualizarEmpleado(s.empleadoId, {
                                     lineasPorTanto: s.lineasPorTanto.map((x, i) =>
-                                      i === idx ? { ...x, monto: e.target.value } : x,
+                                      i === idx ? { ...x, monto: v } : x,
                                     ),
                                   })
                                 }
                                 placeholder="Monto"
-                                className="num text-right h-8 text-xs"
+                                className="h-8"
                               />
                               <Input
                                 value={l.descripcion}
