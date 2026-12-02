@@ -268,9 +268,12 @@ function NuevaCertificacionWizard({
   const [semanaInicio, setSemanaInicio] = useState(() =>
     mondayOfWeek(new Date()).toISOString().slice(0, 10),
   );
+  // Reunión Dani 2/12: por defecto la semana termina el VIERNES (día 4
+  // contando desde lunes=0), no el domingo. En obra la semana laboral es
+  // de lunes a viernes.
   const [semanaFin, setSemanaFin] = useState(() => {
     const m = mondayOfWeek(new Date());
-    m.setDate(m.getDate() + 6);
+    m.setDate(m.getDate() + 4);
     return m.toISOString().slice(0, 10);
   });
   const [seleccionados, setSeleccionados] = useState<EmpleadoCargado[]>([]);

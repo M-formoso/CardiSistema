@@ -195,9 +195,10 @@ function NuevaLiquidacionDialog({
   onCreated: () => void;
 }) {
   const [inicio, setInicio] = useState(() => mondayOfWeek(new Date()).toISOString().slice(0, 10));
+  // Reunión Dani 2/12: semana laboral de obra es lunes a viernes, no domingo.
   const [fin, setFin] = useState(() => {
     const m = mondayOfWeek(new Date());
-    m.setDate(m.getDate() + 6);
+    m.setDate(m.getDate() + 4);
     return m.toISOString().slice(0, 10);
   });
   const [obraId, setObraId] = useState('');
