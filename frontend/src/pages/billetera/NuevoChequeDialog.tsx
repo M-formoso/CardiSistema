@@ -60,7 +60,7 @@ export function NuevoChequeDialog({
   const [moneda, setMoneda] = useState<'ARS' | 'USD'>('ARS');
   const [fechaEmision, setFechaEmision] = useState(() => new Date().toISOString().slice(0, 10));
   const [fechaPago, setFechaPago] = useState(() => new Date().toISOString().slice(0, 10));
-  const [beneficiarioId, setBeneficiarioId] = useState('');
+  const [empresaId, setEmpresaId] = useState('');
   const [cajaIngresoId, setCajaIngresoId] = useState('');
   const [obraIngresoId, setObraIngresoId] = useState('');
 
@@ -97,7 +97,7 @@ export function NuevoChequeDialog({
       setTitular('');
       setCuit('');
       setMonto('');
-      setBeneficiarioId('');
+      setEmpresaId('');
       setCajaIngresoId('');
       setObraIngresoId('');
       qc.invalidateQueries({ queryKey: ['cheques'] });
@@ -141,7 +141,7 @@ export function NuevoChequeDialog({
               moneda,
               fechaEmision,
               fechaPago,
-              beneficiarioId: beneficiarioId || undefined,
+              empresaId: empresaId || undefined,
               cajaIngresoId: cajaIngresoId || undefined,
               obraIngresoId: obraIngresoId || undefined,
             });
@@ -210,8 +210,8 @@ export function NuevoChequeDialog({
           </div>
           <div className="space-y-2">
             <OrigenPicker
-              value={beneficiarioId}
-              onChange={setBeneficiarioId}
+              value={empresaId}
+              onChange={setEmpresaId}
               label="Origen (quién nos entrega el cheque)"
             />
           </div>

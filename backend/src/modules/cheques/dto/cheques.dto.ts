@@ -16,6 +16,8 @@ export const CreateChequeSchema = z
     fechaEmision: z.coerce.date(),
     fechaPago: z.coerce.date(),
     beneficiarioId: z.string().uuid().optional(),
+    // Empresa origen (quien entrega el cheque). Reunión Dani 2/12.
+    empresaId: z.string().uuid().optional(),
     observaciones: z.string().max(1000).optional(),
     // Para cheques TERCERO: caja destino del ingreso (opcional; si hay una
     // sola CHEQUES_TERCEROS de la moneda del cheque, se usa esa).

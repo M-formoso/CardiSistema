@@ -52,6 +52,8 @@ export const CrearIngresoSchema = z.object({
   monto: z.coerce.number().positive(),
   medioPago: z.nativeEnum(MedioPago),
   beneficiarioId: z.string().uuid().optional(),
+  // Reunión Dani 2/12: "Origen (empresa que paga)" ahora apunta a Empresa.
+  empresaId: z.string().uuid().optional(),
   categoriaId: z.string().uuid().optional(),
   descripcion: z.string().max(1000).optional(),
   obraIngresoId: z.string().uuid().optional(), // futuro etapa 2+

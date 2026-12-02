@@ -24,6 +24,7 @@ export type Movimiento = {
   montoArs: string;
   montoUsd: string;
   beneficiarioId?: string | null;
+  empresaId?: string | null;
   categoriaId?: string | null;
   obraIngresoId?: string | null;
   chequeId?: string | null;
@@ -36,6 +37,7 @@ export type Movimiento = {
   // Relaciones (vienen en findOne y listados)
   caja?: { nombre: string; moneda: string; tipo?: string };
   beneficiario?: { nombre: string; tipo?: string } | null;
+  empresa?: { id: string; nombre: string } | null;
   categoria?: { nombre: string; codigo?: string } | null;
   imputaciones?: Array<{
     obraId: string;
@@ -110,6 +112,9 @@ export type CrearIngresoInput = {
   monto: number;
   medioPago: MedioPago;
   beneficiarioId?: string;
+  /** Empresa que paga (ej. Fonte, Marcelo, Cardi SAS). Reemplaza al
+   *  Beneficiario(EMPRESA_PAGADORA). Reunión Dani 2/12. */
+  empresaId?: string;
   categoriaId?: string;
   descripcion?: string;
   obraIngresoId?: string;

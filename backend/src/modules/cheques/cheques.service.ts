@@ -111,11 +111,12 @@ export class ChequesService {
           fechaPago: dto.fechaPago,
           estado: ESTADO_INICIAL[dto.tipo],
           beneficiarioId: dto.beneficiarioId,
+          empresaId: dto.empresaId ?? null,
           observaciones: dto.observaciones,
           createdById: userId,
           updatedById: userId,
         },
-        include: { beneficiario: true },
+        include: { beneficiario: true, empresa: true },
       });
 
       let mov = null;
@@ -139,6 +140,7 @@ export class ChequesService {
             montoArs: new Prisma.Decimal(montoArs),
             montoUsd: new Prisma.Decimal(montoUsd),
             beneficiarioId: dto.beneficiarioId,
+            empresaId: dto.empresaId ?? null,
             obraIngresoId: dto.obraIngresoId,
             chequeId: cheque.id,
             origen: OrigenMovimiento.MANUAL,

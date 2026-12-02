@@ -14,12 +14,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { beneficiariosService } from '@/services/beneficiariosService';
+import { empresasService, type Empresa } from '@/services/empresasService';
 
 /**
- * Selector de "Origen" (quién nos paga). Reunión Dani 18/11: separado de
- * empleados, es una EMPRESA_PAGADORA (Grupo Fonte, Astori, Marcelo Picardi).
- * Trae un combobox buscable + botón "+" al lado para alta inline.
+ * Selector de "Origen" (quién nos paga). Reunión Dani 2/12: unificamos
+ * — usamos la tabla Empresa en todo el sistema (empleados + origen de
+ * ingresos/cheques). Antes esto usaba Beneficiario(EMPRESA_PAGADORA)
+ * que era una entidad paralela.
+ *
+ * El valor devuelto es `empresaId`. Alta inline con botón "+" al lado.
  */
 export function OrigenPicker({
   value,
@@ -33,14 +36,14 @@ export function OrigenPicker({
   const qc = useQueryClient();
   const [nuevoOpen, setNuevoOpen] = useState(false);
 
-  const { data: origenes = [] } = useQuery({
-    queryKey: ['beneficiarios', { tipo: 'EMPRESA_PAGADORA', activo: true }],
-    queryFn: () => beneficiariosService.list({ tipo: 'EMPRESA_PAGADORA', activo: true }),
+  const { data: empresas = [] } = useQuery({
+    queryKey: ['empresas', { activo: true }],
+    queryFn: () => empresasService.list({ activo: true }),
   });
 
   const opts = useMemo<ComboboxOption[]>(
-    () => origenes.map((o) => ({ value: o.id, label: o.nombre, hint: o.cuitCuil ?? undefined })),
-    [origenes],
+    () => empresas.map((e) => ({ value: e.id, label: e.nombre, hint: e.cuit ?? undefined })),
+    [empresas],
   );
 
   return (
@@ -66,9 +69,9 @@ export function OrigenPicker({
       {nuevoOpen && (
         <NuevoOrigenDialog
           onClose={() => setNuevoOpen(false)}
-          onCreated={(b) => {
-            qc.invalidateQueries({ queryKey: ['beneficiarios'] });
-            onChange(b.id);
+          onCreated={(e) => {
+            qc.invalidateQueries({ queryKey: ['empresas'] });
+            onChange(e.id);
             setNuevoOpen(false);
           }}
         />
@@ -82,21 +85,20 @@ function NuevoOrigenDialog({
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (b: { id: string; nombre: string }) => void;
+  onCreated: (e: Empresa) => void;
 }) {
   const [nombre, setNombre] = useState('');
   const [cuit, setCuit] = useState('');
 
   const m = useMutation({
     mutationFn: () =>
-      beneficiariosService.create({
-        tipo: 'EMPRESA_PAGADORA',
+      empresasService.create({
         nombre: nombre.trim(),
-        cuitCuil: cuit.trim() || undefined,
+        cuit: cuit.trim() || undefined,
       }),
-    onSuccess: (b) => {
-      toast.success('Origen creado');
-      onCreated(b);
+    onSuccess: (e) => {
+      toast.success('Empresa creada');
+      onCreated(e);
     },
     onError: (e) =>
       toast.error(
@@ -109,9 +111,10 @@ function NuevoOrigenDialog({
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Nuevo origen (empresa que paga)</DialogTitle>
+          <DialogTitle>Nueva empresa</DialogTitle>
           <DialogDescription>
-            Quién nos envía la plata: Grupo Fonte, Marcelo Picardi, Astori, etc.
+            Se usa en todo el sistema: para empleados, como origen de ingresos y de cheques.
+            Ej. Cardi SAS, Picardi, Marcelo, Grupo Fonte.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -135,7 +138,7 @@ function NuevoOrigenDialog({
               Cancelar
             </Button>
             <Button type="submit" disabled={m.isPending}>
-              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Crear origen'}
+              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Crear empresa'}
             </Button>
           </DialogFooter>
         </form>

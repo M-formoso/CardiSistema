@@ -580,7 +580,12 @@ model Empresa {
   cuit   String?
   activo Boolean @default(true)
 
-  empleados EmpleadoLegajo[]
+  empleados   EmpleadoLegajo[]
+  // Reunión Dani 2/12: una sola fuente de "empresas" en todo el sistema —
+  // Empresa se usa tanto para empleados como para el origen de ingresos
+  // y cheques (reemplaza a Beneficiario tipo EMPRESA_PAGADORA).
+  movimientos Movimiento[]
+  cheques     Cheque[]
 
   createdById String?
   updatedById String?
@@ -864,6 +869,9 @@ model Movimiento {
 
   beneficiarioId String?
   categoriaId    String?
+  // Para INGRESO: empresa que paga (ej. Cardi SAS, Marcelo). Reemplaza el
+  // uso de Beneficiario(EMPRESA_PAGADORA). Reunión Dani 2/12.
+  empresaId      String?
 
   // Para INGRESO: obra opcional (etapa 2 lo profundiza).
   obraIngresoId String?
@@ -893,6 +901,7 @@ model Movimiento {
   caja               Caja            @relation(fields: [cajaId], references: [id])
   beneficiario       Beneficiario?   @relation(fields: [beneficiarioId], references: [id])
   categoria          CategoriaGasto? @relation(fields: [categoriaId], references: [id])
+  empresa            Empresa?        @relation(fields: [empresaId], references: [id])
   obraIngreso        Obra?           @relation("MovimientoObraIngreso", fields: [obraIngresoId], references: [id])
   cheque             Cheque?         @relation(fields: [chequeId], references: [id])
   recibo             Recibo?         @relation(fields: [reciboId], references: [id])
@@ -959,11 +968,13 @@ model Cheque {
   fechaPago      DateTime     @db.Date
   estado         EstadoCheque @default(EN_CARTERA)
   beneficiarioId String?
+  empresaId      String? // origen (empresa que entrega el cheque). Dani 2/12.
   observaciones  String?
   // Fotos / imágenes del cheque
   imagenesPaths  String[]     @default([])
 
   beneficiario Beneficiario? @relation(fields: [beneficiarioId], references: [id])
+  empresa      Empresa?      @relation(fields: [empresaId], references: [id])
   movimientos  Movimiento[]
 
   createdById String?

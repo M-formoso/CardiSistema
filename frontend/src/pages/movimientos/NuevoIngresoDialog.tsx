@@ -35,7 +35,7 @@ export function NuevoIngresoDialog({
   const [cajaId, setCajaId] = useState('');
   const [monto, setMonto] = useState('');
   const [medioPago, setMedioPago] = useState<MedioPago>('EFECTIVO');
-  const [beneficiarioId, setBeneficiarioId] = useState('');
+  const [empresaId, setEmpresaId] = useState('');
   const [obraIngresoId, setObraIngresoId] = useState('');
   const [categoriaId, setCategoriaId] = useState('');
   const [descripcion, setDescripcion] = useState('');
@@ -87,7 +87,7 @@ export function NuevoIngresoDialog({
         cajaId,
         monto: Number(monto),
         medioPago,
-        beneficiarioId: beneficiarioId || undefined,
+        empresaId: empresaId || undefined,
         obraIngresoId: obraIngresoId || undefined,
         categoriaId: categoriaId || undefined,
         descripcion: descripcion.trim() || undefined,
@@ -96,7 +96,7 @@ export function NuevoIngresoDialog({
       toast.success('Ingreso registrado');
       setMonto('');
       setDescripcion('');
-      setBeneficiarioId('');
+      setEmpresaId('');
       setObraIngresoId('');
       setCategoriaId('');
       onCreated();
@@ -157,7 +157,7 @@ export function NuevoIngresoDialog({
               <MoneyInput value={monto} onChange={setMonto} required />
             </div>
             <div className="space-y-2">
-              <OrigenPicker value={beneficiarioId} onChange={setBeneficiarioId} />
+              <OrigenPicker value={empresaId} onChange={setEmpresaId} />
             </div>
           </div>
 

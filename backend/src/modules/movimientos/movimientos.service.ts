@@ -95,6 +95,7 @@ export class MovimientosService {
           caja: true,
           beneficiario: true,
           categoria: true,
+          empresa: { select: { id: true, nombre: true } },
           imputaciones: { include: { obra: true } },
           cheque: true,
         },
@@ -110,6 +111,7 @@ export class MovimientosService {
         caja: true,
         beneficiario: true,
         categoria: true,
+        empresa: { select: { id: true, nombre: true } },
         imputaciones: { include: { obra: true } },
         vehiculos: { include: { vehiculo: { select: { id: true, nombre: true, patente: true } } } },
         obraIngreso: { select: { id: true, nombre: true } },
@@ -376,6 +378,7 @@ export class MovimientosService {
         montoArs: new Prisma.Decimal(montoArs),
         montoUsd: new Prisma.Decimal(montoUsd),
         beneficiarioId: dto.beneficiarioId,
+        empresaId: dto.empresaId ?? null,
         categoriaId: dto.categoriaId,
         obraIngresoId: dto.obraIngresoId,
         origen: OrigenMovimiento.MANUAL,
@@ -383,7 +386,7 @@ export class MovimientosService {
         createdById: userId,
         updatedById: userId,
       },
-      include: { caja: true },
+      include: { caja: true, empresa: true },
     });
     void this.audit.registrar({
       usuarioId: userId,

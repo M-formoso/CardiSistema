@@ -26,6 +26,8 @@ export type Cheque = {
   fechaPago: string;
   estado: EstadoCheque;
   beneficiarioId?: string | null;
+  empresaId?: string | null;
+  empresa?: { id: string; nombre: string } | null;
   observaciones?: string | null;
   beneficiario?: { id: string; nombre: string; tipo: string } | null;
 };
@@ -43,6 +45,8 @@ export type CreateChequeInput = {
   fechaEmision: string;
   fechaPago: string;
   beneficiarioId?: string;
+  /** Empresa origen del cheque (quien lo entrega). Reunión Dani 2/12. */
+  empresaId?: string;
   observaciones?: string;
   cajaIngresoId?: string;
   obraIngresoId?: string;
