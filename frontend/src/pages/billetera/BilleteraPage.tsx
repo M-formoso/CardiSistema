@@ -64,8 +64,10 @@ export function BilleteraPage() {
   // ---------- Filtros ----------
   const [cajaId, setCajaId] = useState<string>('');
   const [moneda, setMoneda] = useState<MonedaFiltro>('TODAS');
-  const [desde, setDesde] = useState<string>(() => inicioMesActual());
-  const [hasta, setHasta] = useState<string>(() => hoyIso());
+  // Reunión Dani 2/12: por defecto NO filtrar por fecha (trae todo). Si el
+  // usuario quiere acotar, abre el filtro de la columna Fecha y carga rango.
+  const [desde, setDesde] = useState<string>('');
+  const [hasta, setHasta] = useState<string>('');
   const [tipo, setTipo] = useState<TipoMovimiento | ''>('');
   const [obraId, setObraId] = useState<string>('');
   const [categoriaId, setCategoriaId] = useState<string>('');
@@ -1390,12 +1392,3 @@ function useClickOutside(ref: React.RefObject<HTMLElement | null>, onOutside: ()
   }, [ref, onOutside]);
 }
 
-// ---------- helpers ----------
-
-function inicioMesActual(): string {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
-}
-function hoyIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}

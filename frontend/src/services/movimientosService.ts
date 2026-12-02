@@ -141,7 +141,14 @@ export type CambioMonedaInput = {
 
 export const movimientosService = {
   list: async (filtros: FiltrosMovimientos = {}) => {
-    const { data } = await apiClient.get<ListadoMovimientos>('/movimientos', { params: filtros });
+    // Limpiar strings vacíos — si el user borra el filtro de fecha, no hay
+    // que mandar params desde=""/hasta="" al backend (los parsea mal).
+    // Reunión Dani 2/12.
+    const params: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(filtros)) {
+      if (v !== undefined && v !== null && v !== '') params[k] = v;
+    }
+    const { data } = await apiClient.get<ListadoMovimientos>('/movimientos', { params });
     return data;
   },
   get: async (id: string) => {
