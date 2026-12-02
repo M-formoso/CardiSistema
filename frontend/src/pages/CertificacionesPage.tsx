@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -768,7 +768,7 @@ function NuevaCertificacionWizard({
                         </div>
                       </div>
 
-                      {modoSubcontratista && (
+                      {modoSubcontratista && s.lineasPorTanto.length > 0 && (
                         <div className="rounded-md border border-primary/30 bg-primary/5 p-2.5 space-y-2">
                           <div className="flex items-center justify-between">
                             <Label className="text-xs font-semibold uppercase tracking-wide text-primary">
@@ -791,12 +791,6 @@ function NuevaCertificacionWizard({
                               Agregar línea
                             </Button>
                           </div>
-                          {s.lineasPorTanto.length === 0 && (
-                            <p className="text-[11px] text-muted italic">
-                              Sin líneas por tanto. Si {s.nombre} también cobra como subcontratista
-                              en otra obra, agregá una línea con obra + monto + descripción.
-                            </p>
-                          )}
                           {s.lineasPorTanto.map((l, idx) => (
                             <div
                               key={idx}
@@ -859,39 +853,84 @@ function NuevaCertificacionWizard({
                         </div>
                       )}
 
-                      {/* Viáticos y bonos — reunión Dani 2/12. Se registran y
-                          suman al bruto, pero visualmente separados para que
-                          Dani vea "qué de lo que le pagué son viáticos y qué
-                          son bonos" en el detalle del contratista. */}
-                      <ExtrasBlock
-                        titulo="Viáticos"
-                        descripcionDefault="Viáticos"
-                        tono="warning"
-                        hint="Se registran pero son un gasto interno (no se agregan a la cta cte del contratista)."
-                        lineas={s.viaticos}
-                        obrasOpts={obrasOpts}
-                        obraPrincipalLabel={obras.find((o) => o.id === obraId)?.nombre}
-                        onChange={(nuevas) =>
-                          actualizarEmpleado(s.empleadoId, { viaticos: nuevas })
-                        }
-                      />
-                      <ExtrasBlock
-                        titulo="Bonos / Extras"
-                        descripcionDefault="Bono"
-                        tono="success"
-                        hint="Pagos extraordinarios (ej. bono navideño). Suman al pago de la semana."
-                        lineas={s.bonos}
-                        obrasOpts={obrasOpts}
-                        obraPrincipalLabel={obras.find((o) => o.id === obraId)?.nombre}
-                        onChange={(nuevas) =>
-                          actualizarEmpleado(s.empleadoId, { bonos: nuevas })
-                        }
-                      />
+                      {/* Viáticos y bonos — reunión Dani 2/12. Solo se renderean
+                          si hay al menos 1 línea, para no saturar la UI con
+                          empleados que solo cobran jornales. El botón
+                          "+ Agregar cargo" abajo permite sumarlos cuando se
+                          necesitan. */}
+                      {s.viaticos.length > 0 && (
+                        <ExtrasBlock
+                          titulo="Viáticos"
+                          descripcionDefault="Viáticos"
+                          tono="warning"
+                          hint="Se registran pero son un gasto interno (no se agregan a la cta cte del contratista)."
+                          lineas={s.viaticos}
+                          obrasOpts={obrasOpts}
+                          obraPrincipalLabel={obras.find((o) => o.id === obraId)?.nombre}
+                          onChange={(nuevas) =>
+                            actualizarEmpleado(s.empleadoId, { viaticos: nuevas })
+                          }
+                        />
+                      )}
+                      {s.bonos.length > 0 && (
+                        <ExtrasBlock
+                          titulo="Bonos / Extras"
+                          descripcionDefault="Bono"
+                          tono="success"
+                          hint="Pagos extraordinarios (ej. bono navideño). Suman al pago de la semana."
+                          lineas={s.bonos}
+                          obrasOpts={obrasOpts}
+                          obraPrincipalLabel={obras.find((o) => o.id === obraId)?.nombre}
+                          onChange={(nuevas) =>
+                            actualizarEmpleado(s.empleadoId, { bonos: nuevas })
+                          }
+                        />
+                      )}
 
                       <PrestamosBlock
                         empleado={s}
                         vigentes={prestamosPorEmpleado[s.empleadoId] ?? []}
                         onChange={(patch) => actualizarEmpleado(s.empleadoId, patch)}
+                      />
+
+                      {/* Dropdown "+ Agregar cargo" — reunión Dani 2/12: antes
+                          se veían siempre los 4 bloques por persona ocupando
+                          toda la pantalla. Ahora quedan ocultos hasta que el
+                          usuario los agrega desde acá. */}
+                      <AgregarCargoDropdown
+                        modoSubcontratista={modoSubcontratista}
+                        tieneViaticos={s.viaticos.length > 0}
+                        tieneBonos={s.bonos.length > 0}
+                        tienePrestamoNuevo={s.prestamoNuevo !== null}
+                        onAgregarLinea={() =>
+                          actualizarEmpleado(s.empleadoId, {
+                            lineasPorTanto: [
+                              ...s.lineasPorTanto,
+                              { obraId: '', monto: '', descripcion: '' },
+                            ],
+                          })
+                        }
+                        onAgregarViatico={() =>
+                          actualizarEmpleado(s.empleadoId, {
+                            viaticos: [
+                              ...s.viaticos,
+                              { obraId: '', monto: '', descripcion: '' },
+                            ],
+                          })
+                        }
+                        onAgregarBono={() =>
+                          actualizarEmpleado(s.empleadoId, {
+                            bonos: [
+                              ...s.bonos,
+                              { obraId: '', monto: '', descripcion: '' },
+                            ],
+                          })
+                        }
+                        onAgregarPrestamo={() =>
+                          actualizarEmpleado(s.empleadoId, {
+                            prestamoNuevo: { monto: '', cuotas: '' },
+                          })
+                        }
                       />
 
                       <div className="flex justify-end text-sm pt-1 border-t border-border">
@@ -969,6 +1008,119 @@ function mondayOfWeek(d: Date): Date {
  * de certificación. N líneas con obra opcional (si falta, usa la obra
  * principal de la cert) + monto + descripción. Reunión Dani 2/12.
  */
+/**
+ * Dropdown "+ Agregar cargo" por persona en el wizard de certificación.
+ * Reunión Dani 2/12: antes se veían siempre los 4 bloques por persona
+ * (líneas por tanto, viáticos, bonos, préstamo), ocupando pantalla aunque
+ * estuvieran vacíos. Ahora quedan ocultos hasta que se agregan desde acá.
+ */
+function AgregarCargoDropdown({
+  modoSubcontratista,
+  tieneViaticos,
+  tieneBonos,
+  tienePrestamoNuevo,
+  onAgregarLinea,
+  onAgregarViatico,
+  onAgregarBono,
+  onAgregarPrestamo,
+}: {
+  modoSubcontratista: boolean;
+  tieneViaticos: boolean;
+  tieneBonos: boolean;
+  tienePrestamoNuevo: boolean;
+  onAgregarLinea: () => void;
+  onAgregarViatico: () => void;
+  onAgregarBono: () => void;
+  onAgregarPrestamo: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative inline-block">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Plus className="h-3 w-3 mr-1" />
+        Agregar cargo
+      </Button>
+      {open && (
+        <div className="absolute left-0 top-full mt-1 z-30 min-w-[220px] rounded-md border border-border bg-card shadow-xl overflow-hidden">
+          {modoSubcontratista && (
+            <OpcionAgregar
+              label="Línea por tanto"
+              hint="Trabajo en otra obra"
+              onClick={() => {
+                onAgregarLinea();
+                setOpen(false);
+              }}
+            />
+          )}
+          <OpcionAgregar
+            label={tieneViaticos ? 'Otro viático' : 'Viático'}
+            hint="Gasto interno (no suma a cta cte)"
+            onClick={() => {
+              onAgregarViatico();
+              setOpen(false);
+            }}
+          />
+          <OpcionAgregar
+            label={tieneBonos ? 'Otro bono' : 'Bono / Extra'}
+            hint="Ej. bono navideño, pago extraordinario"
+            onClick={() => {
+              onAgregarBono();
+              setOpen(false);
+            }}
+          />
+          {!tienePrestamoNuevo && (
+            <OpcionAgregar
+              label="Préstamo nuevo"
+              hint="Entregar un préstamo esta semana"
+              onClick={() => {
+                onAgregarPrestamo();
+                setOpen(false);
+              }}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OpcionAgregar({
+  label,
+  hint,
+  onClick,
+}: {
+  label: string;
+  hint: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full text-left px-3 py-2 hover:bg-muted/10 transition-colors border-b border-border last:border-0"
+    >
+      <div className="text-sm font-medium">{label}</div>
+      <div className="text-[11px] text-muted">{hint}</div>
+    </button>
+  );
+}
+
 function ExtrasBlock({
   titulo,
   descripcionDefault,
@@ -1073,32 +1225,20 @@ function PrestamosBlock({
     onChange({ aplicacionesPrestamo: nuevo });
   }
 
+  // Reunión Dani 2/12: si no hay vigentes ni préstamo nuevo, no mostramos el
+  // bloque para no saturar la UI. El dropdown "+ Agregar cargo" afuera
+  // permite activarlo cuando se necesita.
+  if (vigentes.length === 0 && !tienePrestamoNuevo) {
+    return null;
+  }
+
   return (
     <div className="rounded-md border border-warning/40 bg-warning/5 p-2.5 space-y-2">
       <div className="flex items-center justify-between">
         <Label className="text-xs font-semibold uppercase tracking-wide text-warning">
           Préstamos
         </Label>
-        {!tienePrestamoNuevo && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              onChange({ prestamoNuevo: { monto: '', cuotas: '4' } })
-            }
-          >
-            <Plus className="h-3 w-3 mr-1" />
-            Entregar préstamo
-          </Button>
-        )}
       </div>
-
-      {vigentes.length === 0 && !tienePrestamoNuevo && (
-        <p className="text-[11px] text-muted italic">
-          Sin préstamos vigentes. Si {empleado.nombre} pide uno esta semana, usá "Entregar préstamo".
-        </p>
-      )}
 
       {vigentes.map((p) => {
         const saldo = Number(p.saldoPendiente);
