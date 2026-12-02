@@ -25,6 +25,7 @@ import { HealthModule } from './modules/health/health.module';
 import { LiquidacionesModule } from './modules/liquidaciones/liquidaciones.module';
 import { MovimientosModule } from './modules/movimientos/movimientos.module';
 import { ObrasModule } from './modules/obras/obras.module';
+import { ClientesModule } from './modules/clientes/clientes.module';
 import { PrestamosEmpleadosModule } from './modules/prestamos-empleados/prestamos-empleados.module';
 import { ProveedoresModule } from './modules/proveedores/proveedores.module';
 import { RecibosModule } from './modules/recibos/recibos.module';
@@ -55,6 +56,7 @@ import { VehiculosModule } from './modules/vehiculos/vehiculos.module';
     AuthModule,
     HealthModule,
     // Maestros
+    ClientesModule,
     ObrasModule,
     CategoriasModule,
     BeneficiariosModule,

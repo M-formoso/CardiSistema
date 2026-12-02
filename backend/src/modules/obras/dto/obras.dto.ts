@@ -12,6 +12,7 @@ export const CreateObraSchema = z.object({
   estado: z.nativeEnum(EstadoObra).default(EstadoObra.ACTIVA),
   montoContratado: z.coerce.number().nonnegative().optional(),
   monedaContrato: z.nativeEnum(Moneda).optional(),
+  clienteId: z.string().uuid().nullish(),
 });
 export class CreateObraDto extends createZodDto(CreateObraSchema) {}
 
@@ -22,6 +23,7 @@ export const FiltrosObraSchema = z.object({
   tipo: z.nativeEnum(TipoObra).optional(),
   estado: z.nativeEnum(EstadoObra).optional(),
   activo: z.coerce.boolean().optional(),
+  clienteId: z.string().uuid().optional(),
   q: z.string().optional(),
 });
 export class FiltrosObraDto extends createZodDto(FiltrosObraSchema) {}

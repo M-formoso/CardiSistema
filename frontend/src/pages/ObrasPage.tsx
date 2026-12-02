@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
+import { MoneyInput } from '@/components/ui/money-input';
 import {
   Dialog,
   DialogContent,
@@ -17,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { obrasService, type Obra } from '@/services/obrasService';
+import { clientesService, type Cliente } from '@/services/clientesService';
 import { formatearMonto } from '@/lib/formatters';
 import { usePagination } from '@/lib/usePagination';
 import { Pagination } from '@/components/ui/pagination';
@@ -41,14 +44,22 @@ const tipoLabel: Record<Obra['tipo'], string> = {
   GENERAL: 'General',
 };
 
+type Vista = 'activas' | 'inactivas';
+
 export function ObrasPage() {
   const [q, setQ] = useState('');
+  const [vista, setVista] = useState<Vista>('activas');
   const [open, setOpen] = useState(false);
   const [editando, setEditando] = useState<Obra | null>(null);
   const qc = useQueryClient();
+
   const { data: obrasRaw = [], isLoading } = useQuery({
-    queryKey: ['obras', { q }],
-    queryFn: () => obrasService.list({ q: q || undefined }),
+    queryKey: ['obras', { q, vista }],
+    queryFn: () =>
+      obrasService.list({
+        q: q || undefined,
+        activo: vista === 'activas',
+      }),
   });
   const { paginados: obras, total, page, pageSize, setPage, setPageSize } =
     usePagination(obrasRaw, 25);
@@ -56,22 +67,34 @@ export function ObrasPage() {
   const desactivarMut = useMutation({
     mutationFn: (id: string) => obrasService.desactivar(id),
     onSuccess: () => {
-      toast.success('Obra desactivada');
+      toast.success('Obra inactivada');
       qc.invalidateQueries({ queryKey: ['obras'] });
     },
     onError: (e) =>
       toast.error(
         (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
-          'No se pudo desactivar',
+          'No se pudo inactivar',
+      ),
+  });
+  const activarMut = useMutation({
+    mutationFn: (id: string) => obrasService.activar(id),
+    onSuccess: () => {
+      toast.success('Obra reactivada');
+      qc.invalidateQueries({ queryKey: ['obras'] });
+    },
+    onError: (e) =>
+      toast.error(
+        (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
+          'No se pudo reactivar',
       ),
   });
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Obras</h1>
-          <p className="text-sm text-muted">Obras y unidades de negocio.</p>
+          <p className="text-sm text-muted">Obras, unidades de negocio y proyectos por cliente.</p>
         </div>
         <Button
           onClick={() => {
@@ -84,12 +107,34 @@ export function ObrasPage() {
         </Button>
       </div>
 
-      <Input
-        placeholder="Buscar por nombre…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        className="max-w-sm"
-      />
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-1 bg-muted/10 rounded-md p-0.5">
+          <button
+            type="button"
+            onClick={() => setVista('activas')}
+            className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+              vista === 'activas' ? 'bg-card text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            Activas
+          </button>
+          <button
+            type="button"
+            onClick={() => setVista('inactivas')}
+            className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
+              vista === 'inactivas' ? 'bg-card text-foreground shadow-sm' : 'text-muted hover:text-foreground'
+            }`}
+          >
+            Inactivas
+          </button>
+        </div>
+        <Input
+          placeholder="Buscar por nombre…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="max-w-sm"
+        />
+      </div>
 
       <div className="rounded-lg border border-border bg-card">
         <Pagination
@@ -104,10 +149,10 @@ export function ObrasPage() {
           <TableHeader>
             <TableRow>
               <TableHead>Nombre</TableHead>
+              <TableHead>Cliente</TableHead>
               <TableHead>Tipo</TableHead>
               <TableHead>Estado</TableHead>
               <TableHead className="text-right">Contratado</TableHead>
-              <TableHead>Comitente</TableHead>
               <TableHead>Ubicación</TableHead>
               <TableHead></TableHead>
             </TableRow>
@@ -124,18 +169,20 @@ export function ObrasPage() {
             {!isLoading && obras.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7} className="text-center text-muted py-8">
-                  Sin obras.
+                  {vista === 'inactivas' ? 'No hay obras inactivas.' : 'Sin obras.'}
                 </TableCell>
               </TableRow>
             )}
             {obras.map((o) => (
               <TableRow key={o.id}>
-                <TableCell className="font-medium">
-                  {o.nombre}
-                  {!o.activo && (
-                    <Badge variant="muted" className="ml-2 text-xs">
-                      Inactiva
-                    </Badge>
+                <TableCell className="font-medium">{o.nombre}</TableCell>
+                <TableCell className="text-xs">
+                  {o.cliente ? (
+                    <span className="inline-block px-2 py-0.5 rounded bg-primary/10 text-primary font-medium">
+                      {o.cliente.nombre}
+                    </span>
+                  ) : (
+                    <span className="text-muted">—</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -149,34 +196,46 @@ export function ObrasPage() {
                     ? formatearMonto(o.montoContratado, o.monedaContrato)
                     : '—'}
                 </TableCell>
-                <TableCell className="text-muted">{o.comitente ?? '—'}</TableCell>
                 <TableCell className="text-muted">{o.ubicacion ?? '—'}</TableCell>
                 <TableCell>
                   <div className="flex gap-1 justify-end">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setEditando(o);
-                        setOpen(true);
-                      }}
-                    >
-                      Editar
-                    </Button>
-                    {o.activo && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              `¿Desactivar "${o.nombre}"? Queda oculta en los selectores pero no se pierde el historial.`,
+                    {o.activo ? (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setEditando(o);
+                            setOpen(true);
+                          }}
+                        >
+                          Editar
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Inactivar obra"
+                          onClick={() => {
+                            if (
+                              confirm(
+                                `¿Inactivar "${o.nombre}"? Queda oculta en los selectores pero no se pierde el historial — podés reactivarla en la solapa "Inactivas".`,
+                              )
                             )
-                          )
-                            desactivarMut.mutate(o.id);
-                        }}
+                              desactivarMut.mutate(o.id);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => activarMut.mutate(o.id)}
+                        disabled={activarMut.isPending}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                        Reactivar
                       </Button>
                     )}
                   </div>
@@ -220,14 +279,27 @@ function ObraDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const qc = useQueryClient();
   const [nombre, setNombre] = useState(obra?.nombre ?? '');
   const [tipo, setTipo] = useState<Obra['tipo']>(obra?.tipo ?? 'OBRA');
   const [estado, setEstado] = useState<Obra['estado']>(obra?.estado ?? 'ACTIVA');
-  const [comitente, setComitente] = useState(obra?.comitente ?? '');
   const [ubicacion, setUbicacion] = useState(obra?.ubicacion ?? '');
-  const [montoContratado, setMontoContratado] = useState(obra?.montoContratado ?? '');
+  const [montoContratado, setMontoContratado] = useState(
+    obra?.montoContratado ? String(Math.trunc(Number(obra.montoContratado))) : '',
+  );
   const [monedaContrato, setMonedaContrato] = useState<'ARS' | 'USD'>(
     (obra?.monedaContrato as 'ARS' | 'USD') ?? 'ARS',
+  );
+  const [clienteId, setClienteId] = useState<string>(obra?.clienteId ?? '');
+  const [nuevoCliOpen, setNuevoCliOpen] = useState(false);
+
+  const { data: clientes = [] } = useQuery({
+    queryKey: ['clientes', { activo: true }],
+    queryFn: () => clientesService.list({ activo: true }),
+  });
+  const clientesOpts = useMemo<ComboboxOption[]>(
+    () => clientes.map((c) => ({ value: c.id, label: c.nombre })),
+    [clientes],
   );
 
   const m = useMutation({
@@ -236,10 +308,10 @@ function ObraDialog({
         nombre: nombre.trim(),
         tipo,
         estado,
-        comitente: comitente.trim() || undefined,
         ubicacion: ubicacion.trim() || undefined,
         montoContratado: montoContratado ? Number(montoContratado) : undefined,
         monedaContrato: montoContratado ? monedaContrato : undefined,
+        clienteId: clienteId || null,
       };
       return obra ? obrasService.update(obra.id, payload) : obrasService.create(payload);
     },
@@ -262,7 +334,7 @@ function ObraDialog({
           <DialogTitle>{obra ? `Editar "${obra.nombre}"` : 'Nueva obra'}</DialogTitle>
           <DialogDescription>
             {obra
-              ? 'Podés cambiar el nombre, estado, comitente, ubicación y monto contratado.'
+              ? 'Editá los datos, incluido el cliente al que pertenece la obra.'
               : 'Cargá los datos básicos — se pueden editar después.'}
           </DialogDescription>
         </DialogHeader>
@@ -282,6 +354,27 @@ function ObraDialog({
               onChange={(e) => setNombre(e.target.value)}
               placeholder="Ej: General Paz"
               required
+            />
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Cliente</Label>
+              <button
+                type="button"
+                onClick={() => setNuevoCliOpen(true)}
+                className="text-xs text-primary hover:underline"
+              >
+                + Nuevo cliente
+              </button>
+            </div>
+            <Combobox
+              options={clientesOpts}
+              value={clienteId}
+              onChange={setClienteId}
+              allLabel="Sin cliente"
+              placeholder="Elegí cliente…"
+              searchPlaceholder="Buscar cliente…"
+              emptyText="Sin clientes. Creá uno con + Nuevo cliente."
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -307,23 +400,13 @@ function ObraDialog({
             </div>
           </div>
           <div className="space-y-2">
-            <Label>Comitente</Label>
-            <Input value={comitente} onChange={(e) => setComitente(e.target.value)} />
-          </div>
-          <div className="space-y-2">
             <Label>Ubicación</Label>
             <Input value={ubicacion} onChange={(e) => setUbicacion(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label>Monto contratado</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={montoContratado}
-                onChange={(e) => setMontoContratado(e.target.value)}
-                placeholder="Opcional"
-              />
+              <MoneyInput value={montoContratado} onChange={setMontoContratado} />
             </div>
             <div className="space-y-2">
               <Label>Moneda</Label>
@@ -348,6 +431,100 @@ function ObraDialog({
               ) : (
                 'Crear'
               )}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+      {nuevoCliOpen && (
+        <NuevoClienteDialog
+          onClose={() => setNuevoCliOpen(false)}
+          onCreated={(c) => {
+            setClienteId(c.id);
+            qc.invalidateQueries({ queryKey: ['clientes'] });
+            setNuevoCliOpen(false);
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+function NuevoClienteDialog({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (c: Cliente) => void;
+}) {
+  const [nombre, setNombre] = useState('');
+  const [cuitCuil, setCuitCuil] = useState('');
+  const [contacto, setContacto] = useState('');
+
+  const m = useMutation({
+    mutationFn: () =>
+      clientesService.create({
+        nombre: nombre.trim(),
+        cuitCuil: cuitCuil.trim() || undefined,
+        contacto: contacto.trim() || undefined,
+      }),
+    onSuccess: (c) => {
+      toast.success('Cliente creado');
+      onCreated(c);
+    },
+    onError: (err) => {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        'No se pudo crear el cliente';
+      toast.error(msg);
+    },
+  });
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Nuevo cliente</DialogTitle>
+          <DialogDescription>
+            Al crear, queda seleccionado en la obra automáticamente.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!nombre.trim()) return toast.error('El nombre es obligatorio');
+            m.mutate();
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-2">
+            <Label>Nombre *</Label>
+            <Input
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              placeholder="Ej: Fonte"
+              required
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label>CUIT / CUIL</Label>
+              <Input value={cuitCuil} onChange={(e) => setCuitCuil(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Contacto</Label>
+              <Input
+                value={contacto}
+                onChange={(e) => setContacto(e.target.value)}
+                placeholder="Teléfono, email…"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" type="button" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={m.isPending}>
+              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Crear'}
             </Button>
           </DialogFooter>
         </form>

@@ -248,6 +248,8 @@ model Usuario {
   // Trazabilidad en todos los modelos editables
   obrasCreadas                Obra[]                    @relation("ObraCreadaPor")
   obrasActualizadas           Obra[]                    @relation("ObraActualizadaPor")
+  clientesCreados             Cliente[]                 @relation("ClienteCreadoPor")
+  clientesActualizados        Cliente[]                 @relation("ClienteActualizadoPor")
   beneficiariosCreados        Beneficiario[]            @relation("BeneficiarioCreadoPor")
   beneficiariosActualizados   Beneficiario[]            @relation("BeneficiarioActualizadoPor")
   categoriasCreadas           CategoriaGasto[]          @relation("CategoriaCreadaPor")
@@ -363,6 +365,31 @@ model ConfiguracionEmpresa {
   updatedAt DateTime @updatedAt
 }
 
+/// Cliente comitente de una o más obras (ej: Fonte, Marcelo, etc.).
+/// Reunión Dani 2/12: al cargar un ingreso se elige cliente → autocompletan
+/// las obras del cliente. Y en reportes se puede filtrar por cliente.
+model Cliente {
+  id            String   @id @default(uuid())
+  nombre        String   @unique
+  cuitCuil      String?
+  contacto      String?
+  observaciones String?
+  activo        Boolean  @default(true)
+
+  obras Obra[]
+
+  createdById String?
+  updatedById String?
+  createdBy   Usuario? @relation("ClienteCreadoPor", fields: [createdById], references: [id])
+  updatedBy   Usuario? @relation("ClienteActualizadoPor", fields: [updatedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([activo])
+  @@index([nombre])
+}
+
 model Obra {
   id              String     @id @default(uuid())
   nombre          String     @unique // tal cual lo usa Cardi
@@ -375,6 +402,8 @@ model Obra {
   montoContratado Decimal?   @db.Decimal(14, 2)
   monedaContrato  Moneda?
   activo          Boolean    @default(true)
+  clienteId       String?
+  cliente         Cliente?   @relation(fields: [clienteId], references: [id])
 
   imputaciones            Imputacion[]
   movimientos             Movimiento[]              @relation("MovimientoObraIngreso")

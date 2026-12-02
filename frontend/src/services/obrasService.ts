@@ -12,6 +12,8 @@ export type Obra = {
   montoContratado?: string | null;
   monedaContrato?: 'ARS' | 'USD' | null;
   activo: boolean;
+  clienteId?: string | null;
+  cliente?: { id: string; nombre: string } | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -26,10 +28,11 @@ export type CreateObraInput = {
   estado?: Obra['estado'];
   montoContratado?: number;
   monedaContrato?: 'ARS' | 'USD';
+  clienteId?: string | null;
 };
 
 export const obrasService = {
-  list: async (params?: { q?: string; estado?: string; activo?: boolean }) => {
+  list: async (params?: { q?: string; estado?: string; activo?: boolean; clienteId?: string }) => {
     const { data } = await apiClient.get<Obra[]>('/obras', { params });
     return data;
   },
@@ -47,6 +50,10 @@ export const obrasService = {
   },
   desactivar: async (id: string) => {
     const { data } = await apiClient.delete<Obra>(`/obras/${id}`);
+    return data;
+  },
+  activar: async (id: string) => {
+    const { data } = await apiClient.post<Obra>(`/obras/${id}/activar`);
     return data;
   },
 };

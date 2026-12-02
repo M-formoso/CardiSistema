@@ -42,4 +42,10 @@ export class ObrasController {
   desactivar(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.obras.desactivar(id, user.id);
   }
+
+  @Post(':id/activar')
+  @RequirePermission('obras', 'editar')
+  activar(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.obras.activar(id, user.id);
+  }
 }
