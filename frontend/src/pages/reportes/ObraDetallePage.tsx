@@ -1,6 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { MovimientoDetalleDialog } from '@/pages/billetera/MovimientoDetalleDialog';
+import { MovimientoEditarDialog } from '@/pages/billetera/MovimientoEditarDialog';
+import type { Movimiento } from '@/services/movimientosService';
 import {
   ArrowLeft,
   Building2,
@@ -56,9 +59,19 @@ export function ObraDetallePage() {
   const [params, setParams] = useSearchParams();
   const desde = params.get('desde') ?? '2026-01-01';
   const hasta = params.get('hasta') ?? new Date().toISOString().slice(0, 10);
+  const qc = useQueryClient();
 
   const setDesde = (v: string) => setParams((p) => { p.set('desde', v); return p; }, { replace: true });
   const setHasta = (v: string) => setParams((p) => { p.set('hasta', v); return p; }, { replace: true });
+
+  // Detalle de movimiento cliqueable — reunión Dani 2/12: en reportes al
+  // tocar una fila se debe abrir el modal (reutilizamos el de Billetera).
+  const [detalleId, setDetalleId] = useState<string | null>(null);
+  const [editarMov, setEditarMov] = useState<Movimiento | null>(null);
+  const refrescar = () => {
+    qc.invalidateQueries({ queryKey: ['reportes'] });
+    qc.invalidateQueries({ queryKey: ['movimientos'] });
+  };
 
   const { data: detalle, isLoading } = useQuery({
     queryKey: ['reportes', 'obra-detalle', id, { desde, hasta }],
@@ -418,7 +431,11 @@ export function ObraDetallePage() {
                 </TableRow>
               )}
               {items.slice(0, 200).map((it: DetalleObraItem, i: number) => (
-                <TableRow key={i}>
+                <TableRow
+                  key={i}
+                  className="cursor-pointer"
+                  onClick={() => setDetalleId(it.movimientoId)}
+                >
                   <TableCell className="num text-xs">{formatearFecha(it.fecha)}</TableCell>
                   <TableCell className="text-xs max-w-xs truncate">
                     {it.descripcion ?? '—'}
@@ -440,6 +457,21 @@ export function ObraDetallePage() {
           </p>
         )}
       </div>
+
+      <MovimientoDetalleDialog
+        movimientoId={detalleId}
+        onClose={() => setDetalleId(null)}
+        onChanged={refrescar}
+        onEditar={(mov) => {
+          setDetalleId(null);
+          setEditarMov(mov);
+        }}
+      />
+      <MovimientoEditarDialog
+        movimiento={editarMov}
+        onClose={() => setEditarMov(null)}
+        onSaved={refrescar}
+      />
     </div>
   );
 }

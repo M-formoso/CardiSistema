@@ -262,6 +262,7 @@ export class ReportesService {
       obra,
       totales,
       items: imputaciones.map((i) => ({
+        movimientoId: i.movimiento.id,
         fecha: i.movimiento.fecha,
         descripcion: i.movimiento.descripcion,
         beneficiario: i.movimiento.beneficiario?.nombre ?? null,

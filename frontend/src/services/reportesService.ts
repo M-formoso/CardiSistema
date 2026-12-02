@@ -30,6 +30,7 @@ export type GastoPorMes = {
 };
 
 export type DetalleObraItem = {
+  movimientoId: string;
   fecha: string;
   descripcion: string | null;
   beneficiario: string | null;
