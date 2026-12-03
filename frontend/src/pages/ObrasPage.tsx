@@ -283,6 +283,7 @@ function ObraDialog({
   const [nombre, setNombre] = useState(obra?.nombre ?? '');
   const [tipo, setTipo] = useState<Obra['tipo']>(obra?.tipo ?? 'OBRA');
   const [estado, setEstado] = useState<Obra['estado']>(obra?.estado ?? 'ACTIVA');
+  const [activo, setActivo] = useState<boolean>(obra?.activo ?? true);
   const [ubicacion, setUbicacion] = useState(obra?.ubicacion ?? '');
   const [montoContratado, setMontoContratado] = useState(
     obra?.montoContratado ? String(Math.trunc(Number(obra.montoContratado))) : '',
@@ -303,7 +304,7 @@ function ObraDialog({
   );
 
   const m = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const payload = {
         nombre: nombre.trim(),
         tipo,
@@ -313,7 +314,18 @@ function ObraDialog({
         monedaContrato: montoContratado ? monedaContrato : undefined,
         clienteId: clienteId || null,
       };
-      return obra ? obrasService.update(obra.id, payload) : obrasService.create(payload);
+      const guardada = obra
+        ? await obrasService.update(obra.id, payload)
+        : await obrasService.create(payload);
+      // Si editamos y el toggle de activo cambió respecto al original, llamar
+      // al endpoint correspondiente (los endpoints /activar y /desactivar
+      // además de cambiar el flag dejan registro en auditoría).
+      if (obra && obra.activo !== activo) {
+        return activo
+          ? await obrasService.activar(guardada.id)
+          : await obrasService.desactivar(guardada.id);
+      }
+      return guardada;
     },
     onSuccess: () => {
       toast.success(obra ? 'Obra actualizada' : 'Obra creada');
@@ -399,6 +411,25 @@ function ObraDialog({
               </Select>
             </div>
           </div>
+          {obra && (
+            <div className="flex items-start gap-3 rounded-md border border-border bg-muted/5 p-3">
+              <input
+                id="obra-activo"
+                type="checkbox"
+                checked={activo}
+                onChange={(e) => setActivo(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-primary cursor-pointer"
+              />
+              <label htmlFor="obra-activo" className="flex-1 cursor-pointer select-none">
+                <div className="text-sm font-medium">Obra activa</div>
+                <div className="text-xs text-muted">
+                  Si la desactivás, deja de aparecer en los selectores de nuevas cargas
+                  (egresos, certificaciones, liquidaciones) y pasa a la solapa
+                  &ldquo;Inactivas&rdquo;. El historial no se pierde y se puede reactivar.
+                </div>
+              </label>
+            </div>
+          )}
           <div className="space-y-2">
             <Label>Ubicación</Label>
             <Input value={ubicacion} onChange={(e) => setUbicacion(e.target.value)} />
