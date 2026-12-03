@@ -82,9 +82,11 @@ export function MovimientoEditarDialog({
     queryKey: ['categorias', 'activas'],
     queryFn: () => categoriasService.list(true),
   });
+  // TODAS — para poder editar movs imputados a obras que después se
+  // desactivaron (Dani 3/12).
   const { data: obras = [] } = useQuery({
-    queryKey: ['obras', { activo: true }],
-    queryFn: () => obrasService.list({ activo: true }),
+    queryKey: ['obras', 'todas'],
+    queryFn: () => obrasService.list(),
   });
 
   const benesOpts = useMemo<ComboboxOption[]>(

@@ -108,9 +108,11 @@ export function BilleteraPage() {
     queryKey: ['cajas', 'saldos'],
     queryFn: cajasService.saldos,
   });
+  // Trae TODAS las obras (activas e inactivas) para que el filtro pueda
+  // buscar movimientos históricos de obras ya desactivadas (Dani 3/12).
   const { data: obras = [] } = useQuery({
-    queryKey: ['obras', { activo: true }],
-    queryFn: () => obrasService.list({ activo: true }),
+    queryKey: ['obras', 'todas'],
+    queryFn: () => obrasService.list(),
   });
   const { data: categorias = [] } = useQuery({
     queryKey: ['categorias', 'activas'],

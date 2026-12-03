@@ -39,9 +39,10 @@ export function ReportesPage() {
     qc.invalidateQueries({ queryKey: ['reportes'] });
   };
 
+  // Trae TODAS las obras (activas + inactivas) para buscar en el historial.
   const { data: obras = [] } = useQuery({
-    queryKey: ['obras', { activo: true }],
-    queryFn: () => obrasService.list({ activo: true }),
+    queryKey: ['obras', 'todas'],
+    queryFn: () => obrasService.list(),
   });
   const { data: categorias = [] } = useQuery({
     queryKey: ['categorias', 'activas'],
