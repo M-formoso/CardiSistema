@@ -14,7 +14,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 /** Mismo mapa que el service de liquidaciones; duplicado para no acoplar. */
 const SIGNO: Record<TipoConceptoLiquidacion, 1 | -1 | 0> = {
-  JORNAL: 1, JORNAL_ESPECIAL: 1, HORAS_EXTRA: 1, VIATICO: 1, BONO: 1, VACACIONES: 1,
+  JORNAL: 1, JORNAL_ESPECIAL: 1, HORAS_EXTRA: 1, VIATICO: 1, BONO: 1, BOLETO: 1, VACACIONES: 1,
   CERTIFICACION: 1, SUELDO: 1, PRESTAMO_ENTREGADO: 1,
   PRESTAMO_APLICACION: -1, DEDUCCION: -1, VALE: -1,
   NOTA_SALDO: 0,
@@ -26,6 +26,7 @@ const ETIQUETA: Record<TipoConceptoLiquidacion, string> = {
   HORAS_EXTRA: 'Horas extra',
   VIATICO: 'Viático',
   BONO: 'Bono / Extra',
+  BOLETO: 'Boleto',
   VACACIONES: 'Vacaciones',
   CERTIFICACION: 'Certificación',
   SUELDO: 'Sueldo',

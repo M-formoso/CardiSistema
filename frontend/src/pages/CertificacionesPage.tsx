@@ -24,6 +24,7 @@ import {
   type ConceptoInput,
 } from '@/services/liquidacionesService';
 import { empleadosService, type Empleado } from '@/services/empleadosService';
+import { categoriasService } from '@/services/categoriasService';
 import { obrasService } from '@/services/obrasService';
 import { prestamosEmpleadosService } from '@/services/prestamosEmpleadosService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
@@ -232,7 +233,21 @@ type LineaPorTanto = { obraId: string; monto: string; descripcion: string };
 /** Viático o bono/extra por persona. obraId opcional: si falta, usa la
  *  obra principal de la certificación. Varias líneas permiten repartir
  *  entre obras cuando es subcontratista multi-obra (reunión Dani 2/12). */
-type LineaExtra = { obraId: string; monto: string; descripcion: string };
+type LineaExtra = {
+  obraId: string;
+  monto: string;
+  descripcion: string;
+  categoriaId?: string;
+};
+
+/** Línea de boleto para el wizard: cantidad × valor unitario = monto.
+ *  Reunión Dani 3/12. Estructura similar a Jornal (cant × valor). */
+type LineaBoleto = {
+  obraId: string;
+  cantidad: string; // ej: 6 boletos
+  valorUnitario: string; // ej: 5000 por boleto
+  descripcion: string;
+};
 
 /** Préstamo nuevo a entregar en la misma cert (opcional por empleado). */
 type PrestamoNuevo = { monto: string; cuotas: string };
@@ -248,6 +263,7 @@ type EmpleadoCargado = {
   lineasPorTanto: LineaPorTanto[];
   viaticos: LineaExtra[];
   bonos: LineaExtra[];
+  boletos: LineaBoleto[];
   prestamoNuevo: PrestamoNuevo | null;
   /** prestamoId → monto a aplicar esta semana. Vacío/0 = no aplicar. */
   aplicacionesPrestamo: Record<string, string>;
@@ -319,6 +335,10 @@ function NuevaCertificacionWizard({
         const porTanto = e.lineasPorTanto.reduce((s, l) => s + (Number(l.monto) || 0), 0);
         const viat = e.viaticos.reduce((s, l) => s + (Number(l.monto) || 0), 0);
         const bono = e.bonos.reduce((s, l) => s + (Number(l.monto) || 0), 0);
+        const bolet = e.boletos.reduce(
+          (s, l) => s + (Number(l.cantidad) || 0) * (Number(l.valorUnitario) || 0),
+          0,
+        );
         const prestEntregado = Number(e.prestamoNuevo?.monto) || 0;
         const prestAplicado = Object.values(e.aplicacionesPrestamo).reduce(
           (s, v) => s + (Number(v) || 0),
@@ -331,6 +351,7 @@ function NuevaCertificacionWizard({
           porTanto +
           viat +
           bono +
+          bolet +
           prestEntregado -
           prestAplicado
         );
@@ -361,6 +382,7 @@ function NuevaCertificacionWizard({
           lineasPorTanto: [],
           viaticos: [],
           bonos: [],
+          boletos: [],
           prestamoNuevo: null,
           aplicacionesPrestamo: {},
         },
@@ -391,6 +413,9 @@ function NuevaCertificacionWizard({
         );
         const viatValidos = s.viaticos.filter((l) => Number(l.monto) > 0);
         const bonosValidos = s.bonos.filter((l) => Number(l.monto) > 0);
+        const boletosValidos = s.boletos.filter(
+          (l) => Number(l.cantidad) > 0 && Number(l.valorUnitario) > 0,
+        );
         const prestamoEntr = Number(s.prestamoNuevo?.monto) || 0;
         return (
           d <= 0 &&
@@ -398,12 +423,13 @@ function NuevaCertificacionWizard({
           porTantoValidas.length === 0 &&
           viatValidos.length === 0 &&
           bonosValidos.length === 0 &&
+          boletosValidos.length === 0 &&
           prestamoEntr <= 0
         );
       });
       if (sinPago.length > 0) {
         throw new Error(
-          `Cargá días, horas, líneas por tanto, viáticos, bonos o un préstamo para: ${sinPago.map((s) => s.nombre).join(', ')}`,
+          `Cargá días, horas, líneas por tanto, viáticos, bonos, boletos o un préstamo para: ${sinPago.map((s) => s.nombre).join(', ')}`,
         );
       }
       // Validar que las líneas por tanto con monto tengan obra
@@ -465,7 +491,7 @@ function NuevaCertificacionWizard({
           }
         }
         // Viáticos → VIATICO. obraId opcional: si falta, usa la obra principal
-        // de la cert (el service reparte según imputaciones). Reunión 2/12.
+        // de la cert. categoriaId opcional (ej: pasajes, almuerzo). Reunión 2/12 + 3/12.
         for (const l of s.viaticos) {
           const m = Number(l.monto) || 0;
           if (m > 0) {
@@ -473,6 +499,7 @@ function NuevaCertificacionWizard({
               tipo: 'VIATICO',
               descripcion: l.descripcion.trim() || 'Viáticos',
               obraId: l.obraId || undefined,
+              categoriaId: l.categoriaId || undefined,
               monto: m,
             });
           }
@@ -485,6 +512,24 @@ function NuevaCertificacionWizard({
               tipo: 'BONO',
               descripcion: l.descripcion.trim() || 'Bono / extra',
               obraId: l.obraId || undefined,
+              categoriaId: l.categoriaId || undefined,
+              monto: m,
+            });
+          }
+        }
+        // Boletos → BOLETO con cantidad × valorUnitario. Reunión Dani 3/12.
+        for (const l of s.boletos) {
+          const cant = Number(l.cantidad) || 0;
+          const vu = Number(l.valorUnitario) || 0;
+          const m = cant * vu;
+          if (m > 0) {
+            conceptos.push({
+              tipo: 'BOLETO',
+              descripcion:
+                l.descripcion.trim() || `${cant} boleto${cant === 1 ? '' : 's'}`,
+              obraId: l.obraId || undefined,
+              cantidad: cant,
+              valorUnitario: vu,
               monto: m,
             });
           }
@@ -870,6 +915,17 @@ function NuevaCertificacionWizard({
                           onChange={(nuevas) =>
                             actualizarEmpleado(s.empleadoId, { viaticos: nuevas })
                           }
+                          conCategoria
+                        />
+                      )}
+                      {s.boletos.length > 0 && (
+                        <BoletoBlock
+                          lineas={s.boletos}
+                          obrasOpts={obrasOpts}
+                          obraPrincipalLabel={obras.find((o) => o.id === obraId)?.nombre}
+                          onChange={(nuevas) =>
+                            actualizarEmpleado(s.empleadoId, { boletos: nuevas })
+                          }
                         />
                       )}
                       {s.bonos.length > 0 && (
@@ -901,6 +957,7 @@ function NuevaCertificacionWizard({
                         modoSubcontratista={modoSubcontratista}
                         tieneViaticos={s.viaticos.length > 0}
                         tieneBonos={s.bonos.length > 0}
+                        tieneBoletos={s.boletos.length > 0}
                         tienePrestamoNuevo={s.prestamoNuevo !== null}
                         onAgregarLinea={() =>
                           actualizarEmpleado(s.empleadoId, {
@@ -923,6 +980,14 @@ function NuevaCertificacionWizard({
                             bonos: [
                               ...s.bonos,
                               { obraId: '', monto: '', descripcion: '' },
+                            ],
+                          })
+                        }
+                        onAgregarBoleto={() =>
+                          actualizarEmpleado(s.empleadoId, {
+                            boletos: [
+                              ...s.boletos,
+                              { obraId: '', cantidad: '', valorUnitario: '', descripcion: '' },
                             ],
                           })
                         }
@@ -1018,19 +1083,23 @@ function AgregarCargoDropdown({
   modoSubcontratista,
   tieneViaticos,
   tieneBonos,
+  tieneBoletos,
   tienePrestamoNuevo,
   onAgregarLinea,
   onAgregarViatico,
   onAgregarBono,
+  onAgregarBoleto,
   onAgregarPrestamo,
 }: {
   modoSubcontratista: boolean;
   tieneViaticos: boolean;
   tieneBonos: boolean;
+  tieneBoletos: boolean;
   tienePrestamoNuevo: boolean;
   onAgregarLinea: () => void;
   onAgregarViatico: () => void;
   onAgregarBono: () => void;
+  onAgregarBoleto: () => void;
   onAgregarPrestamo: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1084,6 +1153,14 @@ function AgregarCargoDropdown({
               setOpen(false);
             }}
           />
+          <OpcionAgregar
+            label={tieneBoletos ? 'Otro boleto' : 'Boleto'}
+            hint="Pago de boletos: cantidad × valor unitario"
+            onClick={() => {
+              onAgregarBoleto();
+              setOpen(false);
+            }}
+          />
           {!tienePrestamoNuevo && (
             <OpcionAgregar
               label="Préstamo nuevo"
@@ -1130,6 +1207,7 @@ function ExtrasBlock({
   obrasOpts,
   obraPrincipalLabel,
   onChange,
+  conCategoria = false,
 }: {
   titulo: string;
   descripcionDefault: string;
@@ -1139,9 +1217,23 @@ function ExtrasBlock({
   obrasOpts: Array<{ value: string; label: string }>;
   obraPrincipalLabel?: string;
   onChange: (nuevas: LineaExtra[]) => void;
+  /** Si true, agrega selector de categoría buscable con alta inline. Reunión 3/12. */
+  conCategoria?: boolean;
 }) {
   const colorBorde = tono === 'warning' ? 'border-warning/40 bg-warning/5' : 'border-success/40 bg-success/5';
   const colorTxt = tono === 'warning' ? 'text-warning' : 'text-success';
+  const { data: categorias = [] } = useQuery({
+    queryKey: ['categorias', 'activas'],
+    queryFn: () => categoriasService.list(true),
+    enabled: conCategoria,
+  });
+  const categoriasOpts = useMemo(
+    () => categorias.map((c) => ({ value: c.id, label: c.nombre, hint: c.codigo })),
+    [categorias],
+  );
+  const [nuevaCatOpen, setNuevaCatOpen] = useState<{ idx: number } | null>(null);
+  const qc = useQueryClient();
+
   return (
     <div className={`rounded-md border ${colorBorde} p-3 space-y-2`}>
       <div className="flex items-center justify-between">
@@ -1162,40 +1254,242 @@ function ExtrasBlock({
         <p className="text-[11px] text-muted italic">{hint}</p>
       )}
       {lineas.map((l, idx) => (
-        <div key={idx} className="grid grid-cols-[1fr_120px_1.5fr_auto] gap-2 items-center">
-          <Combobox
-            options={obrasOpts}
-            value={l.obraId}
-            onChange={(v) => onChange(lineas.map((x, i) => (i === idx ? { ...x, obraId: v } : x)))}
-            placeholder={obraPrincipalLabel ? `Obra principal: ${obraPrincipalLabel}` : 'Obra (opcional)'}
-            allLabel="Obra principal de la cert"
-            size="sm"
-          />
-          <MoneyInput
-            value={l.monto}
-            onChange={(v) => onChange(lineas.map((x, i) => (i === idx ? { ...x, monto: v } : x)))}
-            placeholder="Monto"
-            className="h-8"
-          />
-          <Input
-            value={l.descripcion}
-            onChange={(e) =>
-              onChange(lineas.map((x, i) => (i === idx ? { ...x, descripcion: e.target.value } : x)))
-            }
-            placeholder={descripcionDefault}
-            className="h-8 text-xs"
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8"
-            onClick={() => onChange(lineas.filter((_, i) => i !== idx))}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+        <div key={idx} className="space-y-1.5">
+          <div className="grid grid-cols-[1fr_120px_1.5fr_auto] gap-2 items-center">
+            <Combobox
+              options={obrasOpts}
+              value={l.obraId}
+              onChange={(v) => onChange(lineas.map((x, i) => (i === idx ? { ...x, obraId: v } : x)))}
+              placeholder={obraPrincipalLabel ? `Obra principal: ${obraPrincipalLabel}` : 'Obra (opcional)'}
+              allLabel="Obra principal de la cert"
+              size="sm"
+            />
+            <MoneyInput
+              value={l.monto}
+              onChange={(v) => onChange(lineas.map((x, i) => (i === idx ? { ...x, monto: v } : x)))}
+              placeholder="Monto"
+              className="h-8"
+            />
+            <Input
+              value={l.descripcion}
+              onChange={(e) =>
+                onChange(lineas.map((x, i) => (i === idx ? { ...x, descripcion: e.target.value } : x)))
+              }
+              placeholder={descripcionDefault}
+              className="h-8 text-xs"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => onChange(lineas.filter((_, i) => i !== idx))}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+          {conCategoria && (
+            <div className="grid grid-cols-[1fr_auto] gap-2 items-center pl-1">
+              <Combobox
+                options={categoriasOpts}
+                value={l.categoriaId ?? ''}
+                onChange={(v) =>
+                  onChange(lineas.map((x, i) => (i === idx ? { ...x, categoriaId: v || undefined } : x)))
+                }
+                allLabel="Sin categoría"
+                placeholder="Categoría (opcional)…"
+                searchPlaceholder="Buscar categoría…"
+                size="sm"
+              />
+              <button
+                type="button"
+                onClick={() => setNuevaCatOpen({ idx })}
+                className="text-[11px] text-primary hover:underline shrink-0"
+              >
+                + Nueva
+              </button>
+            </div>
+          )}
         </div>
       ))}
+      {nuevaCatOpen !== null && (
+        <NuevaCategoriaInline
+          onClose={() => setNuevaCatOpen(null)}
+          onCreada={(cat) => {
+            const idx = nuevaCatOpen.idx;
+            qc.invalidateQueries({ queryKey: ['categorias'] });
+            onChange(lineas.map((x, i) => (i === idx ? { ...x, categoriaId: cat.id } : x)));
+            setNuevaCatOpen(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Diálogo liviano para crear una categoría desde adentro del wizard. */
+function NuevaCategoriaInline({
+  onClose,
+  onCreada,
+}: {
+  onClose: () => void;
+  onCreada: (cat: { id: string; nombre: string }) => void;
+}) {
+  const [codigo, setCodigo] = useState('');
+  const [nombre, setNombre] = useState('');
+  const m = useMutation({
+    mutationFn: () =>
+      categoriasService.create({
+        codigo: codigo.trim().toUpperCase() || nombre.trim().toUpperCase().replace(/[^A-Z0-9]/g, '_').slice(0, 20),
+        nombre: nombre.trim(),
+        tipo: 'EMPLEADO',
+      }),
+    onSuccess: (c) => {
+      toast.success('Categoría creada');
+      onCreada(c);
+    },
+    onError: (e) =>
+      toast.error(
+        (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
+          'No se pudo crear',
+      ),
+  });
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Nueva categoría</DialogTitle>
+          <DialogDescription>
+            Ej: "Viático pasajes", "Viático almuerzo". Queda disponible en toda la app.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!nombre.trim()) return toast.error('Nombre es obligatorio');
+            m.mutate();
+          }}
+          className="space-y-3"
+        >
+          <div className="space-y-1.5">
+            <Label>Nombre *</Label>
+            <Input value={nombre} onChange={(e) => setNombre(e.target.value)} required autoFocus />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Código (opcional)</Label>
+            <Input
+              value={codigo}
+              onChange={(e) =>
+                setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))
+              }
+              placeholder="Se genera automático si lo dejás vacío"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" type="button" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={m.isPending}>
+              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Crear'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Bloque Boleto: línea por obra con cantidad × valor unitario. Reunión 3/12. */
+function BoletoBlock({
+  lineas,
+  obrasOpts,
+  obraPrincipalLabel,
+  onChange,
+}: {
+  lineas: LineaBoleto[];
+  obrasOpts: Array<{ value: string; label: string }>;
+  obraPrincipalLabel?: string;
+  onChange: (nuevas: LineaBoleto[]) => void;
+}) {
+  return (
+    <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
+      <div className="flex items-center justify-between">
+        <Label className="text-xs font-semibold uppercase tracking-wide text-primary">
+          Boletos
+        </Label>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            onChange([...lineas, { obraId: '', cantidad: '', valorUnitario: '', descripcion: '' }])
+          }
+        >
+          <Plus className="h-3 w-3 mr-1" />
+          Agregar boleto
+        </Button>
+      </div>
+      {lineas.length === 0 && (
+        <p className="text-[11px] text-muted italic">
+          Pago de boletos (transporte). Cantidad × valor unitario = monto. Ej: 6 boletos × $5.000.
+        </p>
+      )}
+      {lineas.map((l, idx) => {
+        const total = (Number(l.cantidad) || 0) * (Number(l.valorUnitario) || 0);
+        return (
+          <div key={idx} className="grid grid-cols-[1fr_80px_130px_1fr_auto] gap-2 items-center">
+            <Combobox
+              options={obrasOpts}
+              value={l.obraId}
+              onChange={(v) => onChange(lineas.map((x, i) => (i === idx ? { ...x, obraId: v } : x)))}
+              placeholder={obraPrincipalLabel ? `Obra principal: ${obraPrincipalLabel}` : 'Obra (opcional)'}
+              allLabel="Obra principal de la cert"
+              size="sm"
+            />
+            <Input
+              type="number"
+              min="0"
+              step="1"
+              value={l.cantidad}
+              onChange={(e) =>
+                onChange(lineas.map((x, i) => (i === idx ? { ...x, cantidad: e.target.value } : x)))
+              }
+              placeholder="Cant."
+              className="h-8 text-xs num text-right"
+            />
+            <MoneyInput
+              value={l.valorUnitario}
+              onChange={(v) =>
+                onChange(lineas.map((x, i) => (i === idx ? { ...x, valorUnitario: v } : x)))
+              }
+              placeholder="$ por unidad"
+              className="h-8"
+            />
+            <div className="flex items-center gap-2">
+              <Input
+                value={l.descripcion}
+                onChange={(e) =>
+                  onChange(lineas.map((x, i) => (i === idx ? { ...x, descripcion: e.target.value } : x)))
+                }
+                placeholder="Detalle (opcional)"
+                className="h-8 text-xs"
+              />
+              <span className="text-xs num text-primary font-medium shrink-0">
+                = {formatearMonto(total, 'ARS')}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={() => onChange(lineas.filter((_, i) => i !== idx))}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        );
+      })}
     </div>
   );
 }

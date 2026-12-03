@@ -28,6 +28,8 @@ export const ConceptoSchema = z.object({
   valorUnitario: z.coerce.number().min(0).optional(),
   monto: z.coerce.number(), // bruto, siempre positivo; el service aplica signo según tipo
   obraId: z.string().uuid().optional(),
+  /// Categoría del concepto (ej: para distinguir subtipos de viático). Opcional.
+  categoriaId: z.string().uuid().optional(),
   prestamoId: z.string().uuid().optional(), // requerido para PRESTAMO_APLICACION
   // Solo para PRESTAMO_ENTREGADO: cantidad de cuotas acordada al dar el préstamo.
   cantidadCuotas: z.coerce.number().int().positive().optional(),

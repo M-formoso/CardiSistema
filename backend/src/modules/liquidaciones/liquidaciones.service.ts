@@ -36,6 +36,7 @@ const SIGNO_POR_TIPO: Record<TipoConceptoLiquidacion, 1 | -1 | 0> = {
   HORAS_EXTRA: 1,
   VIATICO: 1,
   BONO: 1, // bonos/extras (ej: aguinaldo, bono navideño) — reunión Dani 2/12
+  BOLETO: 1, // boletos de transporte (cant × valor) — reunión Dani 3/12
   VACACIONES: 1,
   CERTIFICACION: 1,
   SUELDO: 1,
@@ -236,6 +237,7 @@ export class LiquidacionesService {
             valorUnitario: c.valorUnitario != null ? new Prisma.Decimal(c.valorUnitario) : null,
             monto: montoSignado,
             obraId: c.obraId ?? null,
+            categoriaId: c.categoriaId ?? null,
             prestamoId,
             orden: c.orden ?? ordenCursor,
           },

@@ -126,6 +126,7 @@ enum TipoConceptoLiquidacion {
   HORAS_EXTRA
   VIATICO
   BONO
+  BOLETO
   VACACIONES
   CERTIFICACION
   SUELDO
@@ -774,9 +775,10 @@ model CategoriaGasto {
   parent        CategoriaGasto?  @relation("Subcategoria", fields: [parentId], references: [id])
   subcategorias CategoriaGasto[] @relation("Subcategoria")
 
-  movimientos  Movimiento[]
-  vencimientos VencimientoRecurrente[]
-  aliases      ConceptoAlias[]
+  movimientos                 Movimiento[]
+  vencimientos                VencimientoRecurrente[]
+  aliases                     ConceptoAlias[]
+  liquidacionItemConceptos    LiquidacionItemConcepto[]
 
   createdById String?
   updatedById String?
@@ -1077,6 +1079,10 @@ model LiquidacionItemConcepto {
   /// Obra a la que se imputa el concepto en el costo por obra. Si null, usa
   /// la obra de la liquidación. Soporta certificaciones imputadas a otras obras.
   obraId         String?
+  /// Categoría opcional del concepto (reunión Dani 3/12). Pensado para
+  /// VIATICO para distinguir "viático pasajes" de "viático almuerzo" etc.
+  /// También se puede usar en otros conceptos si hace falta.
+  categoriaId    String?
   /// Para PRESTAMO_APLICACION: préstamo existente del que se descuenta.
   /// Para PRESTAMO_ENTREGADO: préstamo nuevo que nace de este concepto (lo
   /// setea el service al confirmar).
@@ -1085,12 +1091,14 @@ model LiquidacionItemConcepto {
 
   liquidacionItem LiquidacionItem   @relation(fields: [liquidacionItemId], references: [id], onDelete: Cascade)
   obra            Obra?             @relation(fields: [obraId], references: [id])
+  categoria       CategoriaGasto?   @relation(fields: [categoriaId], references: [id])
   prestamo        PrestamoEmpleado? @relation("PrestamoConceptoReferencia", fields: [prestamoId], references: [id])
 
   createdAt DateTime @default(now())
 
   @@index([liquidacionItemId, orden])
   @@index([obraId])
+  @@index([categoriaId])
   @@index([prestamoId])
   @@index([tipo])
 }

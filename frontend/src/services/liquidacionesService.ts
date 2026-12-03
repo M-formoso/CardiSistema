@@ -9,6 +9,7 @@ export type TipoConcepto =
   | 'HORAS_EXTRA'
   | 'VIATICO'
   | 'BONO'
+  | 'BOLETO'
   | 'VACACIONES'
   | 'CERTIFICACION'
   | 'SUELDO'
@@ -86,6 +87,8 @@ export type ConceptoInput = {
   valorUnitario?: number;
   monto: number; // siempre positivo; el backend aplica el signo según el tipo
   obraId?: string;
+  /** Categoría del concepto (ej: subtipo de viático). Opcional. */
+  categoriaId?: string;
   prestamoId?: string;
   cantidadCuotas?: number; // solo PRESTAMO_ENTREGADO
   orden?: number;
@@ -145,6 +148,7 @@ export const SIGNO_CONCEPTO: Record<TipoConcepto, 1 | -1 | 0> = {
   HORAS_EXTRA: 1,
   VIATICO: 1,
   BONO: 1,
+  BOLETO: 1,
   VACACIONES: 1,
   CERTIFICACION: 1,
   SUELDO: 1,
@@ -161,6 +165,7 @@ export const ETIQUETA_CONCEPTO: Record<TipoConcepto, string> = {
   HORAS_EXTRA: 'Horas extra',
   VIATICO: 'Viático',
   BONO: 'Bono / Extra',
+  BOLETO: 'Boleto',
   VACACIONES: 'Vacaciones',
   CERTIFICACION: 'Certificación',
   SUELDO: 'Sueldo',
