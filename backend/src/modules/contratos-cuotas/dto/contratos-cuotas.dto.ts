@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 import { MedioPago, Moneda } from '@prisma/client';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CreateContratoSchema = z
   .object({
@@ -36,6 +37,6 @@ export class PagarCuotaDto extends createZodDto(PagarCuotaSchema) {}
 export const FiltrosContratoSchema = z.object({
   beneficiarioId: z.string().uuid().optional(),
   obraId: z.string().uuid().optional(),
-  activo: z.coerce.boolean().optional(),
+  activo: zBoolQuery.optional(),
 });
 export class FiltrosContratoDto extends createZodDto(FiltrosContratoSchema) {}

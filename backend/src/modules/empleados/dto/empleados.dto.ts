@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 import { SituacionFiscal } from '@prisma/client';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 /**
  * DTOs del módulo empleados (sobre Beneficiario + EmpleadoLegajo).
@@ -52,7 +53,7 @@ export const ActualizarJornalSchema = z.object({
 export class ActualizarJornalDto extends createZodDto(ActualizarJornalSchema) {}
 
 export const FiltrosEmpleadoSchema = z.object({
-  activo: z.coerce.boolean().optional(),
+  activo: zBoolQuery.optional(),
   empresaId: z.string().uuid().optional(),
   categoriaId: z.string().uuid().optional(),
   obraId: z.string().uuid().optional(),

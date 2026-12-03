@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 import { Moneda, TipoBeneficiario } from '@prisma/client';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CreateBeneficiarioSchema = z.object({
   tipo: z.nativeEnum(TipoBeneficiario),
@@ -34,7 +35,7 @@ export class UpdateBeneficiarioDto extends createZodDto(UpdateBeneficiarioSchema
 
 export const FiltrosBeneficiarioSchema = z.object({
   tipo: z.nativeEnum(TipoBeneficiario).optional(),
-  activo: z.coerce.boolean().optional(),
+  activo: zBoolQuery.optional(),
   q: z.string().optional(),
 });
 export class FiltrosBeneficiarioDto extends createZodDto(FiltrosBeneficiarioSchema) {}

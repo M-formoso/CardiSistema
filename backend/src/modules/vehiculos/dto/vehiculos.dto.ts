@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CrearVehiculoSchema = z.object({
   nombre: z.string().min(1).max(100),
@@ -22,6 +23,6 @@ export class ActualizarVehiculoDto extends createZodDto(ActualizarVehiculoSchema
 
 export const FiltrosVehiculoSchema = z.object({
   q: z.string().optional(),
-  activo: z.coerce.boolean().optional(),
+  activo: zBoolQuery.optional(),
 });
 export class FiltrosVehiculoDto extends createZodDto(FiltrosVehiculoSchema) {}

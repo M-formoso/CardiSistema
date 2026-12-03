@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CreateClienteSchema = z.object({
   nombre: z.string().min(1).max(200),
@@ -13,7 +14,7 @@ export const UpdateClienteSchema = CreateClienteSchema.partial();
 export class UpdateClienteDto extends createZodDto(UpdateClienteSchema) {}
 
 export const FiltrosClienteSchema = z.object({
-  activo: z.coerce.boolean().optional(),
+  activo: zBoolQuery.optional(),
   q: z.string().optional(),
 });
 export class FiltrosClienteDto extends createZodDto(FiltrosClienteSchema) {}

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 import { TipoCategoria } from '@prisma/client';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CreateCategoriaSchema = z.object({
   codigo: z.string().min(1).max(50).regex(/^[A-Z0-9_]+$/, 'Solo mayúsculas, dígitos y _'),
@@ -19,11 +20,11 @@ export class UpdateCategoriaDto extends createZodDto(UpdateCategoriaSchema) {}
 
 export const FiltrosCategoriaSchema = z.object({
   tipo: z.nativeEnum(TipoCategoria).optional(),
-  soloActivas: z.coerce.boolean().optional(),
-  vinculadaVehiculo: z.coerce.boolean().optional(),
+  soloActivas: zBoolQuery.optional(),
+  vinculadaVehiculo: zBoolQuery.optional(),
   /** Si true, devuelve solo categorías raíz (parentId=null) con sus
    *  subcategorías incluidas. Útil para no duplicar en listados. */
-  soloRaices: z.coerce.boolean().optional(),
+  soloRaices: zBoolQuery.optional(),
   /** Si viene, devuelve solo subcategorías de esa categoría. */
   parentId: z.string().uuid().optional(),
 });

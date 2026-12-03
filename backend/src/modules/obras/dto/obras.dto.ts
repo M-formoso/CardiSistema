@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
 import { EstadoObra, Moneda, TipoObra } from '@prisma/client';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CreateObraSchema = z.object({
   nombre: z.string().min(1).max(200),
@@ -22,7 +23,7 @@ export class UpdateObraDto extends createZodDto(UpdateObraSchema) {}
 export const FiltrosObraSchema = z.object({
   tipo: z.nativeEnum(TipoObra).optional(),
   estado: z.nativeEnum(EstadoObra).optional(),
-  activo: z.coerce.boolean().optional(),
+  activo: zBoolQuery.optional(),
   clienteId: z.string().uuid().optional(),
   q: z.string().optional(),
 });

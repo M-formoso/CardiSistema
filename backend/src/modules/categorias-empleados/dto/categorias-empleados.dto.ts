@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CreateCategoriaEmpleadoSchema = z.object({
   codigo: z.string().min(1).max(50),
@@ -36,7 +37,7 @@ export class ActualizarJornalCategoriaDto extends createZodDto(
 ) {}
 
 export const FiltrosCategoriaEmpleadoSchema = z.object({
-  activo: z.coerce.boolean().optional(),
+  activo: zBoolQuery.optional(),
 });
 export class FiltrosCategoriaEmpleadoDto extends createZodDto(
   FiltrosCategoriaEmpleadoSchema,

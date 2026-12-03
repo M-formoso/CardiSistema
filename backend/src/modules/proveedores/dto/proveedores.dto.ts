@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
+import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CrearResumenSchema = z.object({
   fecha: z.coerce.date(),
@@ -17,6 +18,6 @@ export class CrearResumenDto extends createZodDto(CrearResumenSchema) {}
 
 export const FiltrosProveedoresSchema = z.object({
   q: z.string().optional(),
-  activo: z.coerce.boolean().optional(),
+  activo: zBoolQuery.optional(),
 });
 export class FiltrosProveedoresDto extends createZodDto(FiltrosProveedoresSchema) {}
