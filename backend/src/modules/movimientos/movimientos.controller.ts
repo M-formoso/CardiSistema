@@ -40,6 +40,21 @@ export class MovimientosController {
     await this.mov.renderListadoPdf(filtros, res);
   }
 
+  /**
+   * PDF de un movimiento individual (detalle imprimible con logo).
+   * Se abre desde el modal "Detalle del movimiento".
+   */
+  @Get(':id/pdf')
+  @Header('Content-Type', 'application/pdf')
+  @RequirePermission('movimientos', 'ver')
+  async detallePdf(@Param('id') id: string, @Res() res: Response) {
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="movimiento-${id.slice(0, 8)}.pdf"`,
+    );
+    await this.mov.renderDetallePdf(id, res);
+  }
+
   @Get(':id')
   @RequirePermission('movimientos', 'ver')
   findOne(@Param('id') id: string) {

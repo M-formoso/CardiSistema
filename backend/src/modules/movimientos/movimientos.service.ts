@@ -1021,6 +1021,206 @@ export class MovimientosService {
     doc.end();
   }
 
+  /**
+   * PDF de un movimiento individual (A4 portrait). Lo que muestra el modal
+   * "Detalle del movimiento", pensado para imprimir y adjuntar al archivo
+   * físico. Incluye logo Cardi, monto grande, equivalente en la otra moneda,
+   * caja/medio/beneficiario/categoría, descripción, imputación a obra(s) y
+   * metadata de creación / anulación.
+   */
+  async renderDetallePdf(id: string, out: Writable) {
+    const mov = await this.findOne(id);
+    const logoPath = this.resolverLogoPath();
+
+    const doc = new PDFDocument({ size: 'A4', margin: 50 });
+    doc.pipe(out);
+
+    const PRIMARY = '#4390B6';
+    const TEXT = '#111827';
+    const MUTED = '#6b7280';
+    const anchoContenido = doc.page.width - 100; // 50 + 50 de márgenes
+
+    // --- Header con logo ---
+    if (logoPath) {
+      try {
+        doc.image(logoPath, 50, 45, { width: 60 });
+      } catch {
+        // ignorar
+      }
+    }
+    doc.fontSize(20).fillColor(PRIMARY).text('Cardi', 120, 55);
+
+    doc
+      .fontSize(14)
+      .fillColor(TEXT)
+      .text('DETALLE DE MOVIMIENTO', 0, 55, { align: 'right', width: doc.page.width - 50 });
+    doc
+      .fontSize(9)
+      .fillColor(MUTED)
+      .text(`${mov.tipo}  ·  ${mov.estado}`, 0, 78, {
+        align: 'right',
+        width: doc.page.width - 50,
+      });
+    doc.text(`ID: ${mov.id.slice(0, 8)}`, 0, 92, {
+      align: 'right',
+      width: doc.page.width - 50,
+    });
+
+    doc.moveTo(50, 115).lineTo(doc.page.width - 50, 115).strokeColor(PRIMARY).lineWidth(1).stroke();
+
+    // --- Fecha + caja ---
+    doc.fontSize(10).fillColor(MUTED).text('Fecha', 50, 130);
+    doc
+      .fontSize(13)
+      .fillColor(TEXT)
+      .text(new Date(mov.fecha).toLocaleDateString('es-AR'), 50, 143);
+
+    doc.fontSize(10).fillColor(MUTED).text('Caja', 250, 130);
+    doc.fontSize(13).fillColor(TEXT).text(mov.caja?.nombre ?? '—', 250, 143);
+
+    // --- Monto grande ---
+    const yMonto = 180;
+    doc.rect(50, yMonto, anchoContenido, 70).fillColor('#F5F9FC').fill();
+
+    doc.fillColor(MUTED).fontSize(10).text('MONTO', 65, yMonto + 10);
+    doc
+      .fillColor(PRIMARY)
+      .fontSize(26)
+      .text(formatearMonto(mov.monto.toString(), mov.moneda as Moneda), 65, yMonto + 25);
+
+    const equivalenteMoneda: Moneda = mov.moneda === Moneda.ARS ? Moneda.USD : Moneda.ARS;
+    const equivalenteValor = mov.moneda === Moneda.ARS ? mov.montoUsd : mov.montoArs;
+    doc.fillColor(MUTED).fontSize(9).text('EQUIVALENTE', 330, yMonto + 10);
+    doc
+      .fillColor(TEXT)
+      .fontSize(14)
+      .text(formatearMonto(equivalenteValor.toString(), equivalenteMoneda), 330, yMonto + 24);
+    doc
+      .fillColor(MUTED)
+      .fontSize(8)
+      .text(
+        `Cotización: 1 USD = $ ${Number(mov.cotizacion).toLocaleString('es-AR', {
+          minimumFractionDigits: 2,
+        })}`,
+        330,
+        yMonto + 45,
+      );
+
+    // --- Datos ---
+    let y = 275;
+    const col1X = 50;
+    const col2X = 310;
+
+    const campo = (label: string, value: string, x: number, yPos: number) => {
+      doc.fontSize(9).fillColor(MUTED).text(label.toUpperCase(), x, yPos);
+      doc.fontSize(11).fillColor(TEXT).text(value || '—', x, yPos + 12, { width: 240 });
+    };
+
+    campo('Medio de pago', this.labelMedioPago(mov.medioPago), col1X, y);
+    campo(
+      mov.tipo === TipoMovimiento.INGRESO ? 'Origen' : 'Beneficiario',
+      mov.beneficiario?.nombre ?? '—',
+      col2X,
+      y,
+    );
+    y += 45;
+    campo('Categoría', mov.categoria?.nombre ?? '—', col1X, y);
+    if (mov.cheque) {
+      campo(
+        'Cheque',
+        `N° ${mov.cheque.numero} · ${mov.cheque.banco ?? 's/banco'}`,
+        col2X,
+        y,
+      );
+    }
+    y += 45;
+
+    // --- Descripción ---
+    if (mov.descripcion) {
+      doc.fontSize(9).fillColor(MUTED).text('DESCRIPCIÓN', col1X, y);
+      doc
+        .fontSize(11)
+        .fillColor(TEXT)
+        .text(mov.descripcion, col1X, y + 12, { width: anchoContenido });
+      y = doc.y + 15;
+    }
+
+    // --- Imputación a obras ---
+    if (mov.imputaciones && mov.imputaciones.length > 0) {
+      doc.fontSize(9).fillColor(MUTED).text('IMPUTACIÓN A OBRA(S)', col1X, y);
+      y += 15;
+      for (const imp of mov.imputaciones) {
+        const nombreObra = imp.obra?.nombre ?? 'Obra —';
+        const montoStr = formatearMonto(imp.monto.toString(), mov.moneda as Moneda);
+        const pctStr = `${Number(imp.porcentaje).toFixed(2)}%`;
+        doc.rect(col1X, y, anchoContenido, 22).fillColor('#F9FAFB').fill();
+        doc.fontSize(11).fillColor(TEXT).text(nombreObra, col1X + 10, y + 6);
+        doc
+          .fontSize(11)
+          .fillColor(TEXT)
+          .text(`${montoStr}   (${pctStr})`, col1X, y + 6, {
+            width: anchoContenido - 10,
+            align: 'right',
+          });
+        y += 26;
+      }
+    } else if (mov.obraIngreso) {
+      doc.fontSize(9).fillColor(MUTED).text('OBRA', col1X, y);
+      doc.fontSize(11).fillColor(TEXT).text(mov.obraIngreso.nombre, col1X, y + 12);
+      y += 35;
+    }
+
+    // --- Pie: metadata ---
+    const yPie = Math.max(y + 30, doc.page.height - 100);
+    doc.moveTo(50, yPie).lineTo(doc.page.width - 50, yPie).strokeColor('#E5E7EB').lineWidth(0.5).stroke();
+    doc
+      .fontSize(9)
+      .fillColor(MUTED)
+      .text(
+        `Creado${mov.createdBy ? ` por ${mov.createdBy.nombre}` : ''} el ${new Date(
+          mov.createdAt,
+        ).toLocaleString('es-AR')}`,
+        50,
+        yPie + 10,
+      );
+    if (mov.estado === EstadoMovimiento.ANULADO && mov.anuladoAt) {
+      doc
+        .fontSize(9)
+        .fillColor('#B91C1C')
+        .text(
+          `Anulado${mov.anuladoPor ? ` por ${mov.anuladoPor.nombre}` : ''} el ${new Date(
+            mov.anuladoAt,
+          ).toLocaleString('es-AR')}${mov.motivoAnulacion ? ` · ${mov.motivoAnulacion}` : ''}`,
+          50,
+          yPie + 25,
+        );
+    }
+    doc
+      .fontSize(8)
+      .fillColor('#9CA3AF')
+      .text(
+        `Sistema Cardi · emitido ${new Date().toLocaleString('es-AR')}`,
+        50,
+        doc.page.height - 50,
+        { align: 'center', width: anchoContenido },
+      );
+
+    doc.end();
+  }
+
+  private labelMedioPago(m: MedioPago): string {
+    switch (m) {
+      case MedioPago.EFECTIVO:
+        return 'Efectivo';
+      case MedioPago.TRANSFERENCIA:
+        return 'Transferencia';
+      case MedioPago.CHEQUE_PROPIO:
+        return 'Cheque propio';
+      case MedioPago.CHEQUE_TERCERO:
+        return 'Cheque de tercero';
+    }
+  }
+
   private resolverLogoPath(): string | null {
     const candidatos = [
       path.resolve(process.cwd(), 'assets/brand/logo.png'),

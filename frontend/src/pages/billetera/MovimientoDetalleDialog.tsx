@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Loader2, Pencil, XCircle, FileText, AlertCircle } from 'lucide-react';
+import { Loader2, Pencil, Printer, XCircle, FileText, AlertCircle } from 'lucide-react';
+import { apiClient } from '@/lib/apiClient';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -255,6 +256,16 @@ export function MovimientoDetalleDialog({
         )}
 
         <DialogFooter className="gap-2">
+          {mov && !modoAnular && (
+            <Button
+              variant="outline"
+              onClick={() => imprimirDetalleMovimiento(mov.id)}
+              title="Descargar PDF con logo y detalle del movimiento"
+            >
+              <Printer className="h-4 w-4 mr-1" />
+              Imprimir
+            </Button>
+          )}
           {mov?.estado === 'CONFIRMADO' && !modoAnular && (
             <>
               {onEditar && (
@@ -308,6 +319,24 @@ export function MovimientoDetalleDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/**
+ * Descarga el PDF del detalle del movimiento y lo abre en una ventana nueva.
+ * Usa apiClient para que viaje el JWT. El browser libera el URL al cerrar.
+ */
+async function imprimirDetalleMovimiento(id: string) {
+  try {
+    const res = await apiClient.get(`/movimientos/${id}/pdf`, { responseType: 'blob' });
+    const blob = new Blob([res.data as BlobPart], { type: 'application/pdf' });
+    const url = window.URL.createObjectURL(blob);
+    window.open(url, '_blank');
+  } catch (e) {
+    toast.error(
+      (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
+        'No se pudo generar el PDF',
+    );
+  }
 }
 
 function Campo({ label, value, hint }: { label: string; value: string; hint?: string }) {
