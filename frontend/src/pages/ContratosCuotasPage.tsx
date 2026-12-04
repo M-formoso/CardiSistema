@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { ChevronDown, ChevronRight, Loader2, Plus, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -313,13 +314,7 @@ function NuevoContratoDialog({
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-2">
               <Label>Monto total *</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={montoTotal}
-                onChange={(e) => setMontoTotal(e.target.value)}
-                required
-              />
+              <MoneyInput value={montoTotal} onChange={setMontoTotal} required />
             </div>
             <div className="space-y-2">
               <Label>Moneda *</Label>

@@ -492,13 +492,7 @@ function ActualizarJornalDialog({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="space-y-2">
               <Label>Nuevo jornal *</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={jornal}
-                onChange={(e) => setJornal(e.target.value)}
-                required
-              />
+              <MoneyInput value={jornal} onChange={setJornal} required />
               {jornalActual && (
                 <p className="text-xs text-muted">
                   Actual: {formatearMonto(jornalActual, 'ARS')}
@@ -507,14 +501,9 @@ function ActualizarJornalDialog({
             </div>
             <div className="space-y-2">
               <Label>Valor hora extra</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={horaExtra}
-                onChange={(e) => setHoraExtra(e.target.value)}
-              />
+              <MoneyInput value={horaExtra} onChange={setHoraExtra} />
               <p className="text-xs text-muted">
-                Sugerido: {((Number(jornal) / 8) * 1.5 || 0).toFixed(2)}
+                Sugerido: {formatearMonto(((Number(jornal) / 8) * 1.5) || 0, 'ARS')}
               </p>
             </div>
             <div className="space-y-2">

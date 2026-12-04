@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Loader2, Plus, TrendingUp, Trash2, ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -282,22 +283,14 @@ function FormCategoria({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label>Jornal inicial</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={jornal}
-                onChange={(e) => setJornal(e.target.value)}
-                placeholder="50000"
-              />
+              <MoneyInput value={jornal} onChange={setJornal} placeholder="50000" />
             </div>
             <div className="space-y-2">
               <Label>Valor hora extra</Label>
-              <Input
-                type="number"
-                step="0.01"
+              <MoneyInput
                 value={horaExtra}
-                onChange={(e) => setHoraExtra(e.target.value)}
-                placeholder={jornal ? ((Number(jornal) / 8) * 1.5).toFixed(2) : ''}
+                onChange={setHoraExtra}
+                placeholder={jornal ? ((Number(jornal) / 8) * 1.5).toFixed(0) : ''}
               />
             </div>
           </div>
@@ -380,13 +373,7 @@ function FormActualizarJornal({
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label>Nuevo jornal *</Label>
-            <Input
-              type="number"
-              step="0.01"
-              value={jornal}
-              onChange={(e) => setJornal(e.target.value)}
-              required
-            />
+            <MoneyInput value={jornal} onChange={setJornal} required />
             {categoria.jornal && (
               <p className="text-xs text-muted">
                 Anterior: {formatearMonto(categoria.jornal, 'ARS')}
@@ -395,14 +382,9 @@ function FormActualizarJornal({
           </div>
           <div className="space-y-2">
             <Label>Valor hora extra</Label>
-            <Input
-              type="number"
-              step="0.01"
-              value={horaExtra}
-              onChange={(e) => setHoraExtra(e.target.value)}
-            />
+            <MoneyInput value={horaExtra} onChange={setHoraExtra} />
             <p className="text-xs text-muted">
-              Sugerido: {((Number(jornal) / 8) * 1.5 || 0).toFixed(2)}
+              Sugerido: {formatearMonto(((Number(jornal) / 8) * 1.5) || 0, 'ARS')}
             </p>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Loader2, Plus, RefreshCw, Wallet, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -359,13 +360,7 @@ function NuevoVencimientoDialog({
             </div>
             <div className="space-y-2">
               <Label>Monto estimado *</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={montoEstimado}
-                onChange={(e) => setMontoEstimado(e.target.value)}
-                required
-              />
+              <MoneyInput value={montoEstimado} onChange={setMontoEstimado} required />
             </div>
             <div className="space-y-2">
               <Label>Moneda</Label>
@@ -494,13 +489,7 @@ function PagarCompromisoDialog({
           <div className="grid grid-cols-3 gap-3">
             <div className="space-y-2">
               <Label>Monto real *</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={monto}
-                onChange={(e) => setMonto(e.target.value)}
-                required
-              />
+              <MoneyInput value={monto} onChange={setMonto} required />
             </div>
             <div className="space-y-2">
               <Label>Medio *</Label>

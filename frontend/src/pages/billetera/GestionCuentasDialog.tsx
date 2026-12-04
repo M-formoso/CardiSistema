@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Loader2, Plus, Trash2, ChevronLeft, TrendingUp, History } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -334,12 +335,7 @@ function FormCuenta({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <Label>Saldo inicial</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={saldoInicial}
-                  onChange={(e) => setSaldoInicial(e.target.value)}
-                />
+                <MoneyInput value={saldoInicial} onChange={setSaldoInicial} />
               </div>
               <div className="space-y-2">
                 <Label>Fecha del saldo inicial *</Label>
@@ -438,13 +434,7 @@ function FormAjustarSaldo({
           </div>
           <div className="space-y-2">
             <Label>Saldo real (objetivo) *</Label>
-            <Input
-              type="number"
-              step="0.01"
-              value={saldoObjetivo}
-              onChange={(e) => setSaldoObjetivo(e.target.value)}
-              required
-            />
+            <MoneyInput value={saldoObjetivo} onChange={setSaldoObjetivo} required />
           </div>
         </div>
         {Math.abs(diferencia) >= 0.01 && (

@@ -15,6 +15,7 @@ import {
 import { apiClient } from '@/lib/apiClient';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -882,14 +883,10 @@ function ConceptoRow({
             </div>
             <div className="col-span-4 md:col-span-2 space-y-1">
               <Label className="text-xs">Valor unit.</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={concepto.valorUnitario ?? ''}
-                onChange={(e) =>
-                  onChange({
-                    valorUnitario: e.target.value === '' ? undefined : Number(e.target.value),
-                  })
+              <MoneyInput
+                value={concepto.valorUnitario != null ? String(concepto.valorUnitario) : ''}
+                onChange={(v) =>
+                  onChange({ valorUnitario: v === '' ? undefined : Number(v) })
                 }
                 disabled={esPagadoFuera}
               />
@@ -898,11 +895,9 @@ function ConceptoRow({
         )}
         <div className={`${usaCantidad ? 'col-span-4 md:col-span-3' : 'col-span-6 md:col-span-7'} space-y-1`}>
           <Label className="text-xs">Monto {signo === -1 && !esPagadoFuera && '(se resta)'}</Label>
-          <Input
-            type="number"
-            step="0.01"
-            value={concepto.monto ?? 0}
-            onChange={(e) => onChange({ monto: Number(e.target.value) })}
+          <MoneyInput
+            value={concepto.monto != null ? String(concepto.monto) : ''}
+            onChange={(v) => onChange({ monto: v === '' ? 0 : Number(v) })}
             disabled={signo === 0 || esPagadoFuera}
           />
         </div>
@@ -1167,15 +1162,7 @@ function PagarDialog({
           </div>
           <div className="space-y-2">
             <Label>Monto a pagar *</Label>
-            <Input
-              type="number"
-              step="0.01"
-              min="0"
-              max={saldoPendiente}
-              value={monto}
-              onChange={(e) => setMonto(e.target.value)}
-              required
-            />
+            <MoneyInput value={monto} onChange={setMonto} required />
             {esParcial && (
               <p className="text-xs text-warning">
                 Pago parcial · quedará saldo{' '}

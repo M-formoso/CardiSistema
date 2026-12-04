@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Loader2, Plus, Printer, Trash2, ExternalLink, Tags } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { MoneyInput } from '@/components/ui/money-input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -561,22 +562,15 @@ function EmpleadoDialog({
               <>
                 <div className="space-y-2">
                   <Label>Jornal</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
+                  <MoneyInput
                     value={jornal}
-                    onChange={(e) => setJornal(e.target.value)}
+                    onChange={setJornal}
                     placeholder={catSel?.jornal ? `Default: ${catSel.jornal}` : ''}
                   />
                 </div>
                 <div className="space-y-2">
                   <Label>Valor hora extra</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={horaExtra}
-                    onChange={(e) => setHoraExtra(e.target.value)}
-                  />
+                  <MoneyInput value={horaExtra} onChange={setHoraExtra} />
                 </div>
               </>
             )}
