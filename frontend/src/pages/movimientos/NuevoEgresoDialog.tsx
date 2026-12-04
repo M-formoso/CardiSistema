@@ -125,6 +125,12 @@ export function NuevoEgresoDialog({
       : '',
   );
   const [lineasVeh, setLineasVeh] = useState<LineaVehiculo[]>([]);
+  // Si está en true, el reparto entre vehículos se mantiene en partes iguales
+  // automáticamente cuando cambia el total o la cantidad de vehículos. Se
+  // apaga cuando el usuario edita un monto a mano. El botón "Dividir en
+  // partes iguales" lo vuelve a prender (y recalcula). Con 1 solo vehículo
+  // el monto se autocompleta con el total en el payload (sin input visible).
+  const [autoRepartoVeh, setAutoRepartoVeh] = useState(true);
   // Concepto de liquidación elegido cuando el tipo es MANO_OBRA_EMP. Define
   // bajo qué rubro (viático, boleto, bono, sueldo…) se carga el adelanto y
   // cómo aparece pre-cargado en la próxima liquidación del empleado.
@@ -230,6 +236,27 @@ export function NuevoEgresoDialog({
     setMonto(sum > 0 ? sum.toFixed(2) : '');
   }, [lineas, esPagoProveedor, modoCheque]);
 
+  // Auto-reparto entre vehículos en partes iguales (cuando autoRepartoVeh
+  // está activo y hay 2+). Se dispara al cambiar total o cantidad de líneas.
+  // No pisa montos si el user editó manualmente (apagó autoRepartoVeh).
+  useEffect(() => {
+    if (!modoVehiculos) return;
+    if (!autoRepartoVeh) return;
+    if (lineasVeh.length <= 1) return;
+    if (totalNum <= 0) return;
+    const parte = Math.round((totalNum / lineasVeh.length) * 100) / 100;
+    const montos = lineasVeh.map(() => parte);
+    const suma = montos.reduce((a, b) => a + b, 0);
+    montos[montos.length - 1] =
+      Math.round((montos[montos.length - 1] + (totalNum - suma)) * 100) / 100;
+    setLineasVeh((prev) => {
+      // Si ya están iguales a los calculados, no re-setear (evita loop infinito).
+      const iguales = prev.every((l, i) => Number(l.monto) === montos[i]);
+      if (iguales) return prev;
+      return prev.map((l, i) => ({ ...l, monto: montos[i].toFixed(0) }));
+    });
+  }, [totalNum, lineasVeh.length, autoRepartoVeh, modoVehiculos, lineasVeh]);
+
   const puedeEnviar = useMemo(() => {
     if (!cajaId || totalNum <= 0) return false;
     // Tipo de egreso obligatorio (reunión 18/11), salvo cuando ya viene
@@ -253,8 +280,11 @@ export function NuevoEgresoDialog({
       return obrasActivasParaReparto.length > 0;
     }
 
-    // Modo vehículos: al menos una línea con vehículo+monto, suma = total
+    // Modo vehículos:
+    //  - 1 vehículo → solo necesita vehiculoId (el monto es el total).
+    //  - 2+ vehículos → cada uno con monto > 0, ids únicos, suma = total.
     if (modoVehiculos) {
+      if (lineasVeh.length === 1) return !!lineasVeh[0].vehiculoId;
       const conMonto = lineasVeh.filter((l) => l.vehiculoId && Number(l.monto) > 0);
       if (conMonto.length === 0) return false;
       const ids = conMonto.map((l) => l.vehiculoId);
@@ -297,10 +327,14 @@ export function NuevoEgresoDialog({
   const m = useMutation({
     mutationFn: () => {
       if (modoVehiculos) {
-        // Modo vehículos: enviar `vehiculos` sin `imputaciones`
-        const vehiculosPayload = lineasVeh
-          .filter((l) => l.vehiculoId && Number(l.monto) > 0)
-          .map((l) => ({ vehiculoId: l.vehiculoId, monto: Number(l.monto) }));
+        // Modo vehículos: enviar `vehiculos` sin `imputaciones`.
+        // Con 1 solo vehículo el monto es el total (no se pide input).
+        const vehiculosPayload =
+          lineasVeh.length === 1 && lineasVeh[0].vehiculoId
+            ? [{ vehiculoId: lineasVeh[0].vehiculoId, monto: totalNum }]
+            : lineasVeh
+                .filter((l) => l.vehiculoId && Number(l.monto) > 0)
+                .map((l) => ({ vehiculoId: l.vehiculoId, monto: Number(l.monto) }));
         return movimientosService.crearEgreso({
           fecha,
           cajaId,
@@ -727,23 +761,50 @@ export function NuevoEgresoDialog({
             <div className="space-y-2">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <Label>Imputación a vehículo(s) *</Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setLineasVeh((prev) => [...prev, { vehiculoId: '', monto: '' }])
-                  }
-                >
-                  <Plus className="h-3 w-3 mr-1" />
-                  Agregar vehículo
-                </Button>
+                <div className="flex gap-2 flex-wrap">
+                  {lineasVeh.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setAutoRepartoVeh(true);
+                        // Si ya estaba en true, forzar el recálculo manualmente
+                        if (autoRepartoVeh && totalNum > 0) {
+                          const parte = Math.round((totalNum / lineasVeh.length) * 100) / 100;
+                          const montos = lineasVeh.map(() => parte);
+                          const suma = montos.reduce((a, b) => a + b, 0);
+                          montos[montos.length - 1] =
+                            Math.round(
+                              (montos[montos.length - 1] + (totalNum - suma)) * 100,
+                            ) / 100;
+                          setLineasVeh((prev) =>
+                            prev.map((l, i) => ({ ...l, monto: montos[i].toFixed(0) })),
+                          );
+                        }
+                      }}
+                    >
+                      Dividir en partes iguales
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setLineasVeh((prev) => [...prev, { vehiculoId: '', monto: '' }])
+                    }
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    Agregar vehículo
+                  </Button>
+                </div>
               </div>
               <div className="space-y-2">
                 {lineasVeh.length === 0 && (
                   <p className="text-xs text-muted italic">
                     Agregá al menos un vehículo. Si el gasto es compartido (ej: seguro mensual),
-                    repartí el monto entre varios.
+                    repartí el monto entre varios — se divide automáticamente.
                   </p>
                 )}
                 {lineasVeh.map((l, idx) => (
@@ -763,15 +824,22 @@ export function NuevoEgresoDialog({
                       placeholder="Elegí vehículo…"
                       searchPlaceholder="Buscar…"
                     />
-                    <MoneyInput
-                      placeholder="Monto"
-                      value={l.monto}
-                      onChange={(v) =>
-                        setLineasVeh((prev) =>
-                          prev.map((x, i) => (i === idx ? { ...x, monto: v } : x)),
-                        )
-                      }
-                    />
+                    {lineasVeh.length === 1 ? (
+                      <div className="text-sm text-muted italic text-right pr-2 num">
+                        {totalNum ? formatearMonto(totalNum, moneda) : '—'}
+                      </div>
+                    ) : (
+                      <MoneyInput
+                        placeholder="Monto"
+                        value={l.monto}
+                        onChange={(v) => {
+                          setAutoRepartoVeh(false);
+                          setLineasVeh((prev) =>
+                            prev.map((x, i) => (i === idx ? { ...x, monto: v } : x)),
+                          );
+                        }}
+                      />
+                    )}
                     <Button
                       type="button"
                       variant="ghost"
@@ -783,7 +851,7 @@ export function NuevoEgresoDialog({
                   </div>
                 ))}
               </div>
-              {lineasVeh.length > 0 && totalNum > 0 && (
+              {lineasVeh.length > 1 && totalNum > 0 && (
                 <div className="text-xs text-right">
                   {Math.abs(diferenciaVeh) < 0.01 ? (
                     <span className="text-success">
