@@ -241,26 +241,53 @@ type LineaExtra = {
 };
 
 /** Línea de boleto para el wizard: cantidad × valor unitario = monto.
- *  Reunión Dani 3/12. Estructura similar a Jornal (cant × valor). */
+ *  Reunión Dani 3/12. Estructura similar a Jornal (cant × valor).
+ *  `cantidadTocada`: si el usuario editó manualmente la cantidad, no se
+ *  auto-sincroniza con los días del empleado. */
 type LineaBoleto = {
   obraId: string;
   cantidad: string; // ej: 6 boletos
   valorUnitario: string; // ej: 5000 por boleto
   descripcion: string;
+  cantidadTocada?: boolean;
 };
 
-/** Último valor unitario de boleto usado — persistido en el navegador para
- *  precargar la próxima vez. Reunión Dani 3/12. */
-const LS_BOLETO_VALOR_DEFAULT = 'cardi.boletos.valorDefault';
-function leerValorBoletoDefault(): string {
-  if (typeof window === 'undefined') return '';
-  return window.localStorage.getItem(LS_BOLETO_VALOR_DEFAULT) ?? '';
-}
-function guardarValorBoletoDefault(valor: string) {
-  if (typeof window === 'undefined') return;
-  if (valor && Number(valor) > 0) {
-    window.localStorage.setItem(LS_BOLETO_VALOR_DEFAULT, valor);
+/** Historial de valores unitarios de boleto usados — persistido en el
+ *  navegador. Se muestra al enfocar el campo "valor por unidad" para elegir
+ *  rápido un precio ya usado. Reunión Dani 3/12. Guardamos como array de
+ *  strings (raw sin decimales) ordenado por recencia; máx 8 entradas únicas.
+ *  Backward-compat: si existe la clave vieja `cardi.boletos.valorDefault`,
+ *  se levanta como primer elemento del historial. */
+const LS_BOLETO_HISTORIAL = 'cardi.boletos.valoresHistorial';
+const LS_BOLETO_VALOR_DEFAULT_OLD = 'cardi.boletos.valorDefault';
+const BOLETO_HISTORIAL_MAX = 8;
+
+function leerHistorialBoletos(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LS_BOLETO_HISTORIAL);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.filter((v) => typeof v === 'string' && v);
+    }
+  } catch {
+    // ignorar JSON inválido
   }
+  // Migración desde la clave vieja (single value)
+  const viejo = window.localStorage.getItem(LS_BOLETO_VALOR_DEFAULT_OLD);
+  return viejo ? [viejo] : [];
+}
+
+function agregarAlHistorialBoletos(valor: string) {
+  if (typeof window === 'undefined') return;
+  if (!valor || Number(valor) <= 0) return;
+  const actual = leerHistorialBoletos().filter((v) => v !== valor);
+  const nuevo = [valor, ...actual].slice(0, BOLETO_HISTORIAL_MAX);
+  window.localStorage.setItem(LS_BOLETO_HISTORIAL, JSON.stringify(nuevo));
+}
+
+function leerValorBoletoDefault(): string {
+  return leerHistorialBoletos()[0] ?? '';
 }
 
 /** Préstamo nuevo a entregar en la misma cert (opcional por empleado). */
@@ -1004,9 +1031,12 @@ function NuevaCertificacionWizard({
                               ...s.boletos,
                               {
                                 obraId: '',
-                                // Precargar cantidad = días cargados del empleado
-                                // (si están). Editable después.
-                                cantidad: s.dias && Number(s.dias) > 0 ? s.dias : '',
+                                // La cantidad se sincroniza con los días del
+                                // empleado desde el BoletoBlock (efecto); no
+                                // la seteamos acá para no fijarla si cargó el
+                                // boleto antes que los días.
+                                cantidad: '',
+                                cantidadTocada: false,
                                 // Precargar último valor usado (persistido en
                                 // localStorage). Editable después.
                                 valorUnitario: leerValorBoletoDefault(),
@@ -1424,8 +1454,10 @@ function NuevaCategoriaInline({
 }
 
 /** Bloque Boleto: línea por obra con cantidad × valor unitario. Reunión 3/12.
- *  - `cantidadDefault`: si está, se usa como cantidad inicial al agregar una
- *    nueva línea (típicamente los días cargados del empleado).
+ *  - `cantidadDefault`: típicamente los días cargados del empleado. Mientras
+ *    el usuario no toque manualmente el campo cantidad, se mantiene
+ *    sincronizado con este valor (actualización en vivo). Apenas lo edita,
+ *    la línea queda "tocada" y se respeta lo que puso.
  *  - El `valorUnitario` se precarga desde localStorage (último usado) y se
  *    actualiza allí cada vez que el usuario lo edita. */
 function BoletoBlock({
@@ -1441,6 +1473,17 @@ function BoletoBlock({
   cantidadDefault?: string;
   onChange: (nuevas: LineaBoleto[]) => void;
 }) {
+  // Sincronización en vivo: si el usuario cambia los días del empleado,
+  // actualizar la cantidad de los boletos que todavía no fueron editados.
+  useEffect(() => {
+    const target = cantidadDefault && Number(cantidadDefault) > 0 ? cantidadDefault : '';
+    const needsUpdate = lineas.some((l) => !l.cantidadTocada && l.cantidad !== target);
+    if (needsUpdate) {
+      onChange(lineas.map((l) => (l.cantidadTocada ? l : { ...l, cantidad: target })));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cantidadDefault]);
+
   return (
     <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
       <div className="flex items-center justify-between">
@@ -1456,8 +1499,8 @@ function BoletoBlock({
               ...lineas,
               {
                 obraId: '',
-                cantidad:
-                  cantidadDefault && Number(cantidadDefault) > 0 ? cantidadDefault : '',
+                cantidad: '',
+                cantidadTocada: false,
                 valorUnitario: leerValorBoletoDefault(),
                 descripcion: '',
               },
@@ -1471,7 +1514,7 @@ function BoletoBlock({
       {lineas.length === 0 && (
         <p className="text-[11px] text-muted italic">
           Pago de boletos (transporte). Cantidad × valor unitario = monto. Ej: 6 boletos × $5.000.
-          El valor por unidad se recuerda para la próxima carga.
+          La cantidad se autocompleta con los días del empleado y el valor por unidad se recuerda.
         </p>
       )}
       {lineas.map((l, idx) => {
@@ -1492,17 +1535,20 @@ function BoletoBlock({
               step="1"
               value={l.cantidad}
               onChange={(e) =>
-                onChange(lineas.map((x, i) => (i === idx ? { ...x, cantidad: e.target.value } : x)))
+                onChange(
+                  lineas.map((x, i) =>
+                    i === idx ? { ...x, cantidad: e.target.value, cantidadTocada: true } : x,
+                  ),
+                )
               }
               placeholder="Cant."
               className="h-8 text-xs num text-right"
             />
-            <MoneyInput
+            <BoletoValorInput
               value={l.valorUnitario}
-              onChange={(v) => {
-                guardarValorBoletoDefault(v);
-                onChange(lineas.map((x, i) => (i === idx ? { ...x, valorUnitario: v } : x)));
-              }}
+              onChange={(v) =>
+                onChange(lineas.map((x, i) => (i === idx ? { ...x, valorUnitario: v } : x)))
+              }
               placeholder="$ por unidad"
               className="h-8"
             />
@@ -1685,6 +1731,106 @@ function PrestamosBlock({
             descuentan automáticamente en las próximas semanas; podés saltar alguna si el empleado
             lo pide.
           </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * MoneyInput + dropdown de historial de valores unitarios de boleto.
+ * Al enfocar el campo, lista los últimos precios usados (persistidos en
+ * localStorage). Click en uno → autocompleta. El valor tipeado manualmente
+ * se agrega al historial al perder el foco (blur). Pedido Dani 3/12.
+ */
+function BoletoValorInput({
+  value,
+  onChange,
+  placeholder,
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [historial, setHistorial] = useState<string[]>(() => leerHistorialBoletos());
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Cerrar al clickear afuera
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  function handleBlur() {
+    // Guardar lo que quedó en el campo al salir (si es un valor válido nuevo).
+    if (value && Number(value) > 0 && !historial.includes(value)) {
+      agregarAlHistorialBoletos(value);
+      setHistorial(leerHistorialBoletos());
+    }
+  }
+
+  return (
+    <div className="relative" ref={containerRef}>
+      <MoneyInput
+        value={value}
+        onChange={onChange}
+        onFocus={() => {
+          setHistorial(leerHistorialBoletos());
+          setOpen(true);
+        }}
+        onBlur={handleBlur}
+        placeholder={placeholder}
+        className={className}
+      />
+      {open && historial.length > 0 && (
+        <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-card border border-border rounded-md shadow-xl py-1 max-h-60 overflow-y-auto">
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted border-b border-border mb-1">
+            Precios usados
+          </div>
+          {historial.map((v, i) => (
+            <button
+              key={`${v}-${i}`}
+              type="button"
+              onMouseDown={(e) => {
+                // Prevenir blur del input (que se dispararía antes del click)
+                e.preventDefault();
+              }}
+              onClick={() => {
+                onChange(v);
+                setOpen(false);
+              }}
+              className="w-full flex items-center justify-between px-2 py-1.5 text-xs hover:bg-muted/10 transition-colors"
+            >
+              <span className="num font-medium">{formatearMonto(v, 'ARS')}</span>
+              {i === 0 && (
+                <span className="text-[9px] text-primary uppercase tracking-wide">último</span>
+              )}
+            </button>
+          ))}
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                window.localStorage.removeItem(LS_BOLETO_HISTORIAL);
+                window.localStorage.removeItem(LS_BOLETO_VALOR_DEFAULT_OLD);
+              }
+              setHistorial([]);
+              setOpen(false);
+            }}
+            className="w-full px-2 py-1.5 text-[10px] text-muted hover:text-danger transition-colors border-t border-border mt-1"
+          >
+            Limpiar historial
+          </button>
         </div>
       )}
     </div>
