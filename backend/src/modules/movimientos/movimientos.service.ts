@@ -1043,7 +1043,7 @@ export class MovimientosService {
     // --- Header con logo (sin texto "Cardi" — el logo ya lo lleva) ---
     if (logoPath) {
       try {
-        doc.image(logoPath, 50, 30, { width: 60 });
+        doc.image(logoPath, 50, 25, { width: 40 });
       } catch {
         // ignorar
       }
@@ -1052,48 +1052,49 @@ export class MovimientosService {
     doc
       .fontSize(14)
       .fillColor(TEXT)
-      .text('DETALLE DE MOVIMIENTO', 0, 35, { align: 'right', width: doc.page.width - 50 });
+      .text('DETALLE DE MOVIMIENTO', 0, 30, { align: 'right', width: doc.page.width - 50 });
     doc
       .fontSize(9)
       .fillColor(MUTED)
-      .text(`${mov.tipo}  ·  ${mov.estado}`, 0, 55, {
+      .text(`${mov.tipo}  ·  ${mov.estado}`, 0, 50, {
         align: 'right',
         width: doc.page.width - 50,
       });
-    doc.text(`ID: ${mov.id.slice(0, 8)}`, 0, 69, {
+    doc.text(`ID: ${mov.id.slice(0, 8)}`, 0, 64, {
       align: 'right',
       width: doc.page.width - 50,
     });
 
-    doc.moveTo(50, 100).lineTo(doc.page.width - 50, 100).strokeColor(PRIMARY).lineWidth(1).stroke();
+    doc.moveTo(50, 90).lineTo(doc.page.width - 50, 90).strokeColor(PRIMARY).lineWidth(1).stroke();
 
-    // --- Fecha + caja ---
-    doc.fontSize(10).fillColor(MUTED).text('Fecha', 50, 115);
+    // --- Fecha + caja (label a la izquierda, valor a la derecha, misma línea) ---
+    const yMeta = 105;
+    doc.fontSize(10).fillColor(MUTED).text('Fecha:', 50, yMeta);
     doc
-      .fontSize(13)
+      .fontSize(11)
       .fillColor(TEXT)
-      .text(new Date(mov.fecha).toLocaleDateString('es-AR'), 50, 128);
+      .text(new Date(mov.fecha).toLocaleDateString('es-AR'), 88, yMeta - 1);
 
-    doc.fontSize(10).fillColor(MUTED).text('Caja', 250, 115);
-    doc.fontSize(13).fillColor(TEXT).text(mov.caja?.nombre ?? '—', 250, 128);
+    doc.fontSize(10).fillColor(MUTED).text('Caja:', 250, yMeta);
+    doc.fontSize(11).fillColor(TEXT).text(mov.caja?.nombre ?? '—', 283, yMeta - 1);
 
     // --- Monto grande ---
-    const yMonto = 165;
-    doc.rect(50, yMonto, anchoContenido, 70).fillColor('#F5F9FC').fill();
+    const yMonto = 135;
+    doc.rect(50, yMonto, anchoContenido, 60).fillColor('#F5F9FC').fill();
 
-    doc.fillColor(MUTED).fontSize(10).text('MONTO', 65, yMonto + 10);
+    doc.fillColor(MUTED).fontSize(10).text('MONTO', 65, yMonto + 8);
     doc
       .fillColor(PRIMARY)
-      .fontSize(26)
-      .text(formatearMonto(mov.monto.toString(), mov.moneda as Moneda), 65, yMonto + 25);
+      .fontSize(20)
+      .text(formatearMonto(mov.monto.toString(), mov.moneda as Moneda), 65, yMonto + 24);
 
     const equivalenteMoneda: Moneda = mov.moneda === Moneda.ARS ? Moneda.USD : Moneda.ARS;
     const equivalenteValor = mov.moneda === Moneda.ARS ? mov.montoUsd : mov.montoArs;
-    doc.fillColor(MUTED).fontSize(9).text('EQUIVALENTE', 330, yMonto + 10);
+    doc.fillColor(MUTED).fontSize(9).text('EQUIVALENTE', 330, yMonto + 8);
     doc
       .fillColor(TEXT)
-      .fontSize(14)
-      .text(formatearMonto(equivalenteValor.toString(), equivalenteMoneda), 330, yMonto + 24);
+      .fontSize(13)
+      .text(formatearMonto(equivalenteValor.toString(), equivalenteMoneda), 330, yMonto + 22);
     doc
       .fillColor(MUTED)
       .fontSize(8)
@@ -1102,11 +1103,11 @@ export class MovimientosService {
           minimumFractionDigits: 2,
         })}`,
         330,
-        yMonto + 45,
+        yMonto + 42,
       );
 
     // --- Datos ---
-    let y = 260;
+    let y = 220;
     const col1X = 50;
     const col2X = 310;
 
