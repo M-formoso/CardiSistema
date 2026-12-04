@@ -30,7 +30,13 @@ export const UpdateBeneficiarioSchema = CreateBeneficiarioSchema.omit({
   legajo: true,
   aliases: true,
   tipo: true,
-}).partial();
+})
+  .partial()
+  .extend({
+    // Permite reactivar un beneficiario inactivo desde el mismo endpoint de
+    // update (patrón idéntico al toggle "Obra activa" del modal de obras).
+    activo: z.boolean().optional(),
+  });
 export class UpdateBeneficiarioDto extends createZodDto(UpdateBeneficiarioSchema) {}
 
 export const FiltrosBeneficiarioSchema = z.object({
