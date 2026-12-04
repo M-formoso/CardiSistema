@@ -249,6 +249,20 @@ type LineaBoleto = {
   descripcion: string;
 };
 
+/** Último valor unitario de boleto usado — persistido en el navegador para
+ *  precargar la próxima vez. Reunión Dani 3/12. */
+const LS_BOLETO_VALOR_DEFAULT = 'cardi.boletos.valorDefault';
+function leerValorBoletoDefault(): string {
+  if (typeof window === 'undefined') return '';
+  return window.localStorage.getItem(LS_BOLETO_VALOR_DEFAULT) ?? '';
+}
+function guardarValorBoletoDefault(valor: string) {
+  if (typeof window === 'undefined') return;
+  if (valor && Number(valor) > 0) {
+    window.localStorage.setItem(LS_BOLETO_VALOR_DEFAULT, valor);
+  }
+}
+
 /** Préstamo nuevo a entregar en la misma cert (opcional por empleado). */
 type PrestamoNuevo = { monto: string; cuotas: string };
 
@@ -923,6 +937,7 @@ function NuevaCertificacionWizard({
                           lineas={s.boletos}
                           obrasOpts={obrasOpts}
                           obraPrincipalLabel={obras.find((o) => o.id === obraId)?.nombre}
+                          cantidadDefault={s.dias}
                           onChange={(nuevas) =>
                             actualizarEmpleado(s.empleadoId, { boletos: nuevas })
                           }
@@ -987,7 +1002,16 @@ function NuevaCertificacionWizard({
                           actualizarEmpleado(s.empleadoId, {
                             boletos: [
                               ...s.boletos,
-                              { obraId: '', cantidad: '', valorUnitario: '', descripcion: '' },
+                              {
+                                obraId: '',
+                                // Precargar cantidad = días cargados del empleado
+                                // (si están). Editable después.
+                                cantidad: s.dias && Number(s.dias) > 0 ? s.dias : '',
+                                // Precargar último valor usado (persistido en
+                                // localStorage). Editable después.
+                                valorUnitario: leerValorBoletoDefault(),
+                                descripcion: '',
+                              },
                             ],
                           })
                         }
@@ -1399,16 +1423,22 @@ function NuevaCategoriaInline({
   );
 }
 
-/** Bloque Boleto: línea por obra con cantidad × valor unitario. Reunión 3/12. */
+/** Bloque Boleto: línea por obra con cantidad × valor unitario. Reunión 3/12.
+ *  - `cantidadDefault`: si está, se usa como cantidad inicial al agregar una
+ *    nueva línea (típicamente los días cargados del empleado).
+ *  - El `valorUnitario` se precarga desde localStorage (último usado) y se
+ *    actualiza allí cada vez que el usuario lo edita. */
 function BoletoBlock({
   lineas,
   obrasOpts,
   obraPrincipalLabel,
+  cantidadDefault,
   onChange,
 }: {
   lineas: LineaBoleto[];
   obrasOpts: Array<{ value: string; label: string }>;
   obraPrincipalLabel?: string;
+  cantidadDefault?: string;
   onChange: (nuevas: LineaBoleto[]) => void;
 }) {
   return (
@@ -1422,7 +1452,16 @@ function BoletoBlock({
           variant="outline"
           size="sm"
           onClick={() =>
-            onChange([...lineas, { obraId: '', cantidad: '', valorUnitario: '', descripcion: '' }])
+            onChange([
+              ...lineas,
+              {
+                obraId: '',
+                cantidad:
+                  cantidadDefault && Number(cantidadDefault) > 0 ? cantidadDefault : '',
+                valorUnitario: leerValorBoletoDefault(),
+                descripcion: '',
+              },
+            ])
           }
         >
           <Plus className="h-3 w-3 mr-1" />
@@ -1432,6 +1471,7 @@ function BoletoBlock({
       {lineas.length === 0 && (
         <p className="text-[11px] text-muted italic">
           Pago de boletos (transporte). Cantidad × valor unitario = monto. Ej: 6 boletos × $5.000.
+          El valor por unidad se recuerda para la próxima carga.
         </p>
       )}
       {lineas.map((l, idx) => {
@@ -1459,9 +1499,10 @@ function BoletoBlock({
             />
             <MoneyInput
               value={l.valorUnitario}
-              onChange={(v) =>
-                onChange(lineas.map((x, i) => (i === idx ? { ...x, valorUnitario: v } : x)))
-              }
+              onChange={(v) => {
+                guardarValorBoletoDefault(v);
+                onChange(lineas.map((x, i) => (i === idx ? { ...x, valorUnitario: v } : x)));
+              }}
               placeholder="$ por unidad"
               className="h-8"
             />
