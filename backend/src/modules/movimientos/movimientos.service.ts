@@ -1040,46 +1040,45 @@ export class MovimientosService {
     const MUTED = '#6b7280';
     const anchoContenido = doc.page.width - 100; // 50 + 50 de márgenes
 
-    // --- Header con logo ---
+    // --- Header con logo (sin texto "Cardi" — el logo ya lo lleva) ---
     if (logoPath) {
       try {
-        doc.image(logoPath, 50, 45, { width: 60 });
+        doc.image(logoPath, 50, 30, { width: 60 });
       } catch {
         // ignorar
       }
     }
-    doc.fontSize(20).fillColor(PRIMARY).text('Cardi', 120, 55);
 
     doc
       .fontSize(14)
       .fillColor(TEXT)
-      .text('DETALLE DE MOVIMIENTO', 0, 55, { align: 'right', width: doc.page.width - 50 });
+      .text('DETALLE DE MOVIMIENTO', 0, 35, { align: 'right', width: doc.page.width - 50 });
     doc
       .fontSize(9)
       .fillColor(MUTED)
-      .text(`${mov.tipo}  ·  ${mov.estado}`, 0, 78, {
+      .text(`${mov.tipo}  ·  ${mov.estado}`, 0, 55, {
         align: 'right',
         width: doc.page.width - 50,
       });
-    doc.text(`ID: ${mov.id.slice(0, 8)}`, 0, 92, {
+    doc.text(`ID: ${mov.id.slice(0, 8)}`, 0, 69, {
       align: 'right',
       width: doc.page.width - 50,
     });
 
-    doc.moveTo(50, 115).lineTo(doc.page.width - 50, 115).strokeColor(PRIMARY).lineWidth(1).stroke();
+    doc.moveTo(50, 100).lineTo(doc.page.width - 50, 100).strokeColor(PRIMARY).lineWidth(1).stroke();
 
     // --- Fecha + caja ---
-    doc.fontSize(10).fillColor(MUTED).text('Fecha', 50, 130);
+    doc.fontSize(10).fillColor(MUTED).text('Fecha', 50, 115);
     doc
       .fontSize(13)
       .fillColor(TEXT)
-      .text(new Date(mov.fecha).toLocaleDateString('es-AR'), 50, 143);
+      .text(new Date(mov.fecha).toLocaleDateString('es-AR'), 50, 128);
 
-    doc.fontSize(10).fillColor(MUTED).text('Caja', 250, 130);
-    doc.fontSize(13).fillColor(TEXT).text(mov.caja?.nombre ?? '—', 250, 143);
+    doc.fontSize(10).fillColor(MUTED).text('Caja', 250, 115);
+    doc.fontSize(13).fillColor(TEXT).text(mov.caja?.nombre ?? '—', 250, 128);
 
     // --- Monto grande ---
-    const yMonto = 180;
+    const yMonto = 165;
     doc.rect(50, yMonto, anchoContenido, 70).fillColor('#F5F9FC').fill();
 
     doc.fillColor(MUTED).fontSize(10).text('MONTO', 65, yMonto + 10);
@@ -1107,7 +1106,7 @@ export class MovimientosService {
       );
 
     // --- Datos ---
-    let y = 275;
+    let y = 260;
     const col1X = 50;
     const col2X = 310;
 
@@ -1171,7 +1170,10 @@ export class MovimientosService {
     }
 
     // --- Pie: metadata ---
-    const yPie = Math.max(y + 30, doc.page.height - 100);
+    // Ancla el pie después del contenido con margen. El texto "Sistema Cardi"
+    // va justo debajo del bloque de metadata para evitar que se vaya a una
+    // segunda página por rebasar los márgenes de A4.
+    const yPie = y + 20;
     doc.moveTo(50, yPie).lineTo(doc.page.width - 50, yPie).strokeColor('#E5E7EB').lineWidth(0.5).stroke();
     doc
       .fontSize(9)
@@ -1181,8 +1183,9 @@ export class MovimientosService {
           mov.createdAt,
         ).toLocaleString('es-AR')}`,
         50,
-        yPie + 10,
+        yPie + 8,
       );
+    let yPieExtra = yPie + 22;
     if (mov.estado === EstadoMovimiento.ANULADO && mov.anuladoAt) {
       doc
         .fontSize(9)
@@ -1192,8 +1195,9 @@ export class MovimientosService {
             mov.anuladoAt,
           ).toLocaleString('es-AR')}${mov.motivoAnulacion ? ` · ${mov.motivoAnulacion}` : ''}`,
           50,
-          yPie + 25,
+          yPieExtra,
         );
+      yPieExtra += 14;
     }
     doc
       .fontSize(8)
@@ -1201,7 +1205,7 @@ export class MovimientosService {
       .text(
         `Sistema Cardi · emitido ${new Date().toLocaleString('es-AR')}`,
         50,
-        doc.page.height - 50,
+        yPieExtra + 4,
         { align: 'center', width: anchoContenido },
       );
 
