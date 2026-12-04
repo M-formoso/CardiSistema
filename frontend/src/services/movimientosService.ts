@@ -90,6 +90,22 @@ export type FiltrosMovimientos = {
 
 export type VehiculoInput = { vehiculoId: string; monto: number };
 
+export type TipoConceptoLiquidacion =
+  | 'JORNAL'
+  | 'JORNAL_ESPECIAL'
+  | 'HORAS_EXTRA'
+  | 'VIATICO'
+  | 'BONO'
+  | 'BOLETO'
+  | 'VACACIONES'
+  | 'CERTIFICACION'
+  | 'SUELDO'
+  | 'PRESTAMO_ENTREGADO'
+  | 'PRESTAMO_APLICACION'
+  | 'DEDUCCION'
+  | 'VALE'
+  | 'NOTA_SALDO';
+
 export type CrearEgresoInput = {
   fecha: string;
   cajaId: string;
@@ -104,6 +120,10 @@ export type CrearEgresoInput = {
   // (cuando la categoría de servicio tiene flag vinculadaVehiculo).
   imputaciones?: ImputacionInput[];
   vehiculos?: VehiculoInput[];
+  /** Si viene, el egreso es un adelanto a un empleado por un concepto de
+   *  liquidación. Requiere beneficiarioId tipo EMPLEADO. El backend crea el
+   *  AdelantoEmpleado pendiente y lo pre-carga en la próxima liquidación. */
+  adelantoEmpleado?: { tipoConcepto: TipoConceptoLiquidacion };
 };
 
 export type CrearIngresoInput = {

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   CotizacionTipo,
+  EstadoAdelantoEmpleado,
   EstadoLiquidacion,
   EstadoMovimiento,
   EstadoPrestamoEmpleado,
@@ -55,6 +56,33 @@ export class LiquidacionesService {
     private readonly cotizaciones: CotizacionesService,
   ) {}
 
+  /**
+   * Adelantos pendientes de un empleado hasta una fecha dada (típicamente la
+   * semanaFin de la liquidación que se está armando). El wizard del frontend
+   * los pre-carga como conceptos `pagadoFuera=true` al abrir el recibo de ese
+   * empleado — así quedan documentados sin volver a cobrarlos.
+   */
+  adelantosPendientesDe(beneficiarioId: string, hasta?: Date) {
+    return this.prisma.adelantoEmpleado.findMany({
+      where: {
+        beneficiarioId,
+        estado: EstadoAdelantoEmpleado.PENDIENTE,
+        ...(hasta ? { fecha: { lte: hasta } } : {}),
+      },
+      include: {
+        obra: { select: { id: true, nombre: true } },
+        movimiento: {
+          select: {
+            id: true,
+            fecha: true,
+            caja: { select: { id: true, nombre: true } },
+          },
+        },
+      },
+      orderBy: { fecha: 'asc' },
+    });
+  }
+
   findAll(filtros: FiltrosLiquidacionDto) {
     const where: Prisma.LiquidacionSemanalWhereInput = {};
     if (filtros.estado) where.estado = filtros.estado;
@@ -84,6 +112,15 @@ export class LiquidacionesService {
               include: {
                 obra: { select: { id: true, nombre: true } },
                 prestamo: { select: { id: true, fecha: true, monto: true, saldoPendiente: true } },
+                adelanto: {
+                  select: {
+                    id: true,
+                    fecha: true,
+                    monto: true,
+                    movimientoId: true,
+                    movimiento: { select: { id: true, fecha: true, caja: { select: { nombre: true } } } },
+                  },
+                },
               },
               orderBy: { orden: 'asc' },
             },
@@ -173,7 +210,16 @@ export class LiquidacionesService {
       for (const c of dto.conceptos) {
         const signo = SIGNO_POR_TIPO[c.tipo];
         const montoBruto = new Prisma.Decimal(Math.abs(c.monto).toFixed(2));
-        const montoSignado = signo === -1 ? montoBruto.neg() : signo === 1 ? montoBruto : new Prisma.Decimal(0);
+        // Si el concepto se marca como "pagado por fuera" (viene de un adelanto
+        // ya cobrado desde Billetera), NO suma ni resta al "a pagar" — es una
+        // línea informativa en el recibo.
+        const montoSignado = c.pagadoFuera
+          ? new Prisma.Decimal(0)
+          : signo === -1
+            ? montoBruto.neg()
+            : signo === 1
+              ? montoBruto
+              : new Prisma.Decimal(0);
 
         let prestamoId = c.prestamoId ?? null;
 
@@ -228,7 +274,7 @@ export class LiquidacionesService {
           prestamoId = nuevoPrestamo.id;
         }
 
-        await tx.liquidacionItemConcepto.create({
+        const conceptoCreado = await tx.liquidacionItemConcepto.create({
           data: {
             liquidacionItemId: item.id,
             tipo: c.tipo,
@@ -239,9 +285,42 @@ export class LiquidacionesService {
             obraId: c.obraId ?? null,
             categoriaId: c.categoriaId ?? null,
             prestamoId,
+            pagadoFuera: c.pagadoFuera ?? false,
             orden: c.orden ?? ordenCursor,
           },
         });
+
+        // Si es concepto pagadoFuera asociado a un adelanto, marcarlo APLICADO
+        // y vincularlo al concepto recién creado. Validaciones: el adelanto
+        // existe, pertenece al empleado, está PENDIENTE y el monto coincide.
+        if (c.pagadoFuera && c.adelantoId) {
+          const adelanto = await tx.adelantoEmpleado.findUnique({
+            where: { id: c.adelantoId },
+          });
+          if (!adelanto) throw new BadRequestException(`Adelanto ${c.adelantoId} no encontrado`);
+          if (adelanto.beneficiarioId !== dto.beneficiarioId) {
+            throw new BadRequestException('El adelanto no pertenece al empleado');
+          }
+          if (adelanto.estado !== EstadoAdelantoEmpleado.PENDIENTE) {
+            throw new BadRequestException(
+              `El adelanto ya está en estado ${adelanto.estado}`,
+            );
+          }
+          if (!new Prisma.Decimal(adelanto.monto).equals(montoBruto)) {
+            throw new BadRequestException(
+              `El monto del concepto ($${montoBruto.toFixed(2)}) no coincide con el del adelanto ($${adelanto.monto})`,
+            );
+          }
+          await tx.adelantoEmpleado.update({
+            where: { id: c.adelantoId },
+            data: {
+              estado: EstadoAdelantoEmpleado.APLICADO,
+              liquidacionItemConceptoId: conceptoCreado.id,
+              updatedById: userId,
+            },
+          });
+        }
+
         ordenCursor++;
 
         subtotal = subtotal.plus(montoSignado);
@@ -554,6 +633,22 @@ export class LiquidacionesService {
         // Nadie lo tocó ni se pagó aún; podemos eliminarlo.
         await tx.prestamoEmpleado.delete({ where: { id: c.prestamoId } });
       }
+    }
+
+    // 3. Adelantos aplicados por conceptos pagadoFuera: revertir a PENDIENTE
+    //    para que vuelvan a aparecer en la próxima liquidación que armen.
+    const adelantosAplicados = await tx.adelantoEmpleado.findMany({
+      where: { liquidacionItemConcepto: { liquidacionItemId: itemId } },
+      select: { id: true },
+    });
+    for (const a of adelantosAplicados) {
+      await tx.adelantoEmpleado.update({
+        where: { id: a.id },
+        data: {
+          estado: EstadoAdelantoEmpleado.PENDIENTE,
+          liquidacionItemConceptoId: null,
+        },
+      });
     }
   }
 

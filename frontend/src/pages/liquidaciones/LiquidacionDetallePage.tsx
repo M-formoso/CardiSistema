@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -244,6 +244,7 @@ export function LiquidacionDetallePage() {
         <ReciboFormDialog
           liquidacionId={liq.id}
           obraPorDefecto={{ id: liq.obraId, nombre: liq.obra?.nombre ?? 'Sin obra' }}
+          semanaFin={liq.semanaFin}
           item={editItem ?? undefined}
           onClose={() => {
             setEditItem(null);
@@ -357,6 +358,9 @@ function ReciboCard({
           {item.conceptos.map((c) => {
             const monto = Number(c.monto);
             const signo = SIGNO_CONCEPTO[c.tipo];
+            const esPagadoFuera = c.pagadoFuera === true;
+            // Para pagadoFuera mostramos el monto real del adelanto (no 0)
+            const montoDisplay = esPagadoFuera && c.adelanto ? Number(c.adelanto.monto) : monto;
             return (
               <div key={c.id} className="py-2 flex items-center justify-between gap-2 text-sm">
                 <div className="flex-1 min-w-0">
@@ -364,6 +368,11 @@ function ReciboCard({
                     <Badge variant="muted" className="text-xs">
                       {ETIQUETA_CONCEPTO[c.tipo]}
                     </Badge>
+                    {esPagadoFuera && (
+                      <Badge variant="default" className="text-xs">
+                        Pagado por fuera
+                      </Badge>
+                    )}
                     <span className="truncate">{c.descripcion}</span>
                     {c.obra && c.obra.id !== undefined && (
                       <span className="text-xs text-muted">→ {c.obra.nombre}</span>
@@ -374,13 +383,28 @@ function ReciboCard({
                       {Number(c.cantidad)} × {formatearMonto(c.valorUnitario, 'ARS')}
                     </div>
                   )}
+                  {esPagadoFuera && c.adelanto?.movimiento && (
+                    <div className="text-[11px] text-muted">
+                      Egreso del {formatearFecha(c.adelanto.movimiento.fecha)}
+                      {c.adelanto.movimiento.caja?.nombre
+                        ? ` · ${c.adelanto.movimiento.caja.nombre}`
+                        : ''}
+                    </div>
+                  )}
                 </div>
                 <div
                   className={`num font-medium ${
-                    signo === 0 ? 'text-muted' : monto < 0 ? 'text-warning' : ''
+                    esPagadoFuera
+                      ? 'text-muted line-through'
+                      : signo === 0
+                        ? 'text-muted'
+                        : monto < 0
+                          ? 'text-warning'
+                          : ''
                   }`}
+                  title={esPagadoFuera ? 'Ya pagado desde Billetera — no suma al a pagar' : undefined}
                 >
-                  {signo === 0 ? '—' : formatearMonto(monto, 'ARS')}
+                  {signo === 0 && !esPagadoFuera ? '—' : formatearMonto(montoDisplay, 'ARS')}
                 </div>
               </div>
             );
@@ -409,12 +433,14 @@ function nuevoConcepto(tipo: TipoConcepto = 'JORNAL'): ConceptoBorrador {
 function ReciboFormDialog({
   liquidacionId,
   obraPorDefecto,
+  semanaFin,
   item,
   onClose,
   onSaved,
 }: {
   liquidacionId: string;
   obraPorDefecto: { id: string; nombre: string };
+  semanaFin: string;
   item?: LiquidacionItem;
   onClose: () => void;
   onSaved: () => void;
@@ -430,9 +456,18 @@ function ReciboFormDialog({
         descripcion: c.descripcion,
         cantidad: c.cantidad != null ? Number(c.cantidad) : undefined,
         valorUnitario: c.valorUnitario != null ? Number(c.valorUnitario) : undefined,
-        monto: Math.abs(Number(c.monto)),
+        // Un concepto pagadoFuera se guarda con monto signado 0 pero el bruto
+        // real queda en valorUnitario (o en el adelanto vinculado). Para
+        // mostrarlo en la UI, preferimos el monto del adelanto si existe.
+        monto: c.pagadoFuera
+          ? c.adelanto
+            ? Number(c.adelanto.monto)
+            : Math.abs(Number(c.monto))
+          : Math.abs(Number(c.monto)),
         obraId: c.obraId ?? undefined,
         prestamoId: c.prestamoId ?? undefined,
+        pagadoFuera: c.pagadoFuera,
+        adelantoId: c.adelanto?.id,
         orden: c.orden,
       }));
     }
@@ -452,6 +487,46 @@ function ReciboFormDialog({
     queryFn: () => prestamosEmpleadosService.vigentesDe(beneficiarioId),
     enabled: !!beneficiarioId,
   });
+
+  // Adelantos pendientes del empleado hasta la fecha fin de la semana. Son
+  // pagos sueltos que se hicieron desde Billetera (viático/boleto/bono/sueldo)
+  // y que todavía no se incluyeron en ninguna liquidación. Se pre-cargan como
+  // conceptos pagadoFuera=true → quedan documentados en el recibo pero no
+  // suman al "a pagar" (así no se cobran dos veces).
+  const { data: adelantosPendientes = [] } = useQuery({
+    queryKey: ['adelantos-pendientes', beneficiarioId, semanaFin],
+    queryFn: () => liquidacionesService.adelantosPendientes(beneficiarioId, semanaFin),
+    enabled: !!beneficiarioId,
+  });
+
+  // Solo auto-agregar una vez por combinación (empleado, lista). Guardamos los
+  // ids ya aplicados para no duplicar si el user elige empleado, borra el
+  // concepto y la data se re-fetchea.
+  const adelantosAgregadosRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (adelantosPendientes.length === 0) return;
+    setConceptos((prev) => {
+      // Ids de adelantos que ya están presentes en los conceptos actuales
+      const yaPresentes = new Set(
+        prev.map((c) => c.adelantoId).filter((v): v is string => !!v),
+      );
+      const aAgregar = adelantosPendientes.filter(
+        (a) => !yaPresentes.has(a.id) && !adelantosAgregadosRef.current.has(a.id),
+      );
+      if (aAgregar.length === 0) return prev;
+      aAgregar.forEach((a) => adelantosAgregadosRef.current.add(a.id));
+      const nuevos: ConceptoBorrador[] = aAgregar.map((a) => ({
+        _key: `adelanto-${a.id}`,
+        tipo: a.tipoConcepto,
+        descripcion: `${ETIQUETA_CONCEPTO[a.tipoConcepto]} · pagado el ${formatearFecha(a.fecha)}`,
+        monto: Number(a.monto),
+        obraId: a.obraId ?? undefined,
+        pagadoFuera: true,
+        adelantoId: a.id,
+      }));
+      return [...prev, ...nuevos];
+    });
+  }, [adelantosPendientes]);
 
   const empleadoSel = useMemo(
     () => empleados.find((e) => e.id === beneficiarioId),
@@ -494,6 +569,8 @@ function ReciboFormDialog({
           monto: Math.abs(c.monto),
           obraId: c.obraId,
           prestamoId: c.prestamoId,
+          pagadoFuera: c.pagadoFuera,
+          adelantoId: c.adelantoId,
           orden: idx,
         })),
       };
@@ -587,6 +664,20 @@ function ReciboFormDialog({
               </Select>
             </div>
           </div>
+
+          {/* Adelantos pagados por fuera — se pre-cargan como conceptos pagadoFuera */}
+          {adelantosPendientes.length > 0 && (
+            <div className="rounded-md border border-primary/40 bg-primary/5 p-3 text-xs">
+              <div className="font-medium">
+                {adelantosPendientes.length} adelanto(s) pagado(s) por fuera desde Billetera
+              </div>
+              <div className="text-muted mt-0.5">
+                Se agregaron al recibo como &ldquo;pagado por fuera&rdquo; para que queden
+                documentados. No suman al &ldquo;a pagar&rdquo; y, al guardar, se marcan como
+                aplicados para no volver a aparecer.
+              </div>
+            </div>
+          )}
 
           {/* Préstamos vigentes del empleado — sugerencia */}
           {prestamosVigentes.length > 0 && (
@@ -737,19 +828,30 @@ function ConceptoRow({
   const signo = SIGNO_CONCEPTO[concepto.tipo];
   const usaCantidad = ['JORNAL', 'JORNAL_ESPECIAL', 'HORAS_EXTRA', 'VIATICO'].includes(concepto.tipo);
   const permiteObraDistinta = ['CERTIFICACION', 'JORNAL_ESPECIAL'].includes(concepto.tipo);
+  const esPagadoFuera = concepto.pagadoFuera === true;
 
   return (
-    <div className="p-3 space-y-2">
+    <div className={`p-3 space-y-2 ${esPagadoFuera ? 'bg-primary/5' : ''}`}>
       <div className="flex items-center gap-2 flex-wrap">
         <Badge variant={signo === -1 ? 'warning' : signo === 0 ? 'muted' : 'default'} className="text-xs">
           {ETIQUETA_CONCEPTO[concepto.tipo]}
         </Badge>
-        {signo === -1 && <span className="text-xs text-warning">(descuenta)</span>}
-        {signo === 0 && <span className="text-xs text-muted">(informativo)</span>}
+        {esPagadoFuera && (
+          <Badge variant="default" className="text-xs">
+            Pagado por fuera
+          </Badge>
+        )}
+        {signo === -1 && !esPagadoFuera && <span className="text-xs text-warning">(descuenta)</span>}
+        {signo === 0 && !esPagadoFuera && <span className="text-xs text-muted">(informativo)</span>}
+        {esPagadoFuera && (
+          <span className="text-xs text-muted">no suma al a pagar</span>
+        )}
         <div className="flex-1" />
-        <Button variant="ghost" size="icon" type="button" onClick={onDelete}>
-          <Trash2 className="h-4 w-4" />
-        </Button>
+        {!esPagadoFuera && (
+          <Button variant="ghost" size="icon" type="button" onClick={onDelete}>
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-12 gap-2">
@@ -759,6 +861,7 @@ function ConceptoRow({
             value={concepto.descripcion}
             onChange={(e) => onChange({ descripcion: e.target.value })}
             placeholder="Semana, Boleto, Vacaciones…"
+            disabled={esPagadoFuera}
           />
         </div>
         {usaCantidad && (
@@ -774,6 +877,7 @@ function ConceptoRow({
                     cantidad: e.target.value === '' ? undefined : Number(e.target.value),
                   })
                 }
+                disabled={esPagadoFuera}
               />
             </div>
             <div className="col-span-4 md:col-span-2 space-y-1">
@@ -787,18 +891,19 @@ function ConceptoRow({
                     valorUnitario: e.target.value === '' ? undefined : Number(e.target.value),
                   })
                 }
+                disabled={esPagadoFuera}
               />
             </div>
           </>
         )}
         <div className={`${usaCantidad ? 'col-span-4 md:col-span-3' : 'col-span-6 md:col-span-7'} space-y-1`}>
-          <Label className="text-xs">Monto {signo === -1 && '(se resta)'}</Label>
+          <Label className="text-xs">Monto {signo === -1 && !esPagadoFuera && '(se resta)'}</Label>
           <Input
             type="number"
             step="0.01"
             value={concepto.monto ?? 0}
             onChange={(e) => onChange({ monto: Number(e.target.value) })}
-            disabled={signo === 0}
+            disabled={signo === 0 || esPagadoFuera}
           />
         </div>
       </div>

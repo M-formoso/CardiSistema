@@ -103,6 +103,7 @@ enum OrigenMovimiento {
   COMPROMISO
   MIGRACION
   PRESTAMO
+  ADELANTO
   AJUSTE
 }
 
@@ -114,6 +115,16 @@ enum SituacionFiscal {
 enum EstadoPrestamoEmpleado {
   VIGENTE
   SALDADO
+  ANULADO
+}
+
+/// Un adelanto es un pago hecho desde Billetera a un empleado por un concepto
+/// de liquidación (viático, boleto, bono, sueldo, etc.). Nace como PENDIENTE
+/// y en la próxima liquidación semanal del empleado se pre-carga como línea
+/// `pagadoFuera=true` — queda documentado pero no suma al "a pagar".
+enum EstadoAdelantoEmpleado {
+  PENDIENTE
+  APLICADO
   ANULADO
 }
 
@@ -275,6 +286,8 @@ model Usuario {
   catEmpleadoHistoricosCreados CategoriaEmpleadoHistorico[] @relation("CatEmpleadoHistCreadoPor")
   prestamosCreados            PrestamoEmpleado[]        @relation("PrestamoCreadoPor")
   prestamosActualizados       PrestamoEmpleado[]        @relation("PrestamoActualizadoPor")
+  adelantosCreados            AdelantoEmpleado[]        @relation("AdelantoCreadoPor")
+  adelantosActualizados       AdelantoEmpleado[]        @relation("AdelantoActualizadoPor")
   certificacionesCreadas      Certificacion[]           @relation("CertCreadaPor")
   certificacionesActualizadas Certificacion[]           @relation("CertActualizadaPor")
   recibosGenerados            Recibo[]                  @relation("ReciboGeneradoPor")
@@ -411,6 +424,7 @@ model Obra {
   movimientos             Movimiento[]              @relation("MovimientoObraIngreso")
   liquidaciones           LiquidacionSemanal[]
   liquidacionItemConceptos LiquidacionItemConcepto[]
+  adelantos               AdelantoEmpleado[]
   certificaciones         Certificacion[]
   contratosCuotas         ContratoCuota[]
   vencimientos            VencimientoRecurrente[]
@@ -454,6 +468,7 @@ model Beneficiario {
   recibos           Recibo[]
   vacaciones        Vacacion[]
   prestamosEmpleado PrestamoEmpleado[]
+  adelantos         AdelantoEmpleado[]
   resumenesCtaCte   ProveedorResumen[]
 
   createdById String?
@@ -633,6 +648,42 @@ model PrestamoEmpleado {
 
   @@index([beneficiarioId])
   @@index([estado])
+}
+
+/// Adelanto = egreso en billetera a un empleado por un concepto de liquidación
+/// (viático, boleto, bono, sueldo, etc.). Nace PENDIENTE desde el egreso. Al
+/// armar la liquidación semanal del empleado, aparece como concepto pre-cargado
+/// con `pagadoFuera=true` — se lista en el recibo como "Pagado por fuera" y NO
+/// suma al "a pagar". Al confirmar la liquidación se marca APLICADO y queda
+/// vinculado al `LiquidacionItemConcepto` resultante.
+model AdelantoEmpleado {
+  id                        String                  @id @default(uuid())
+  beneficiarioId            String // tipo EMPLEADO
+  fecha                     DateTime                @db.Date
+  tipoConcepto              TipoConceptoLiquidacion
+  monto                     Decimal                 @db.Decimal(14, 2)
+  moneda                    Moneda                  @default(ARS)
+  obraId                    String? // obra a la que se imputó en el egreso (si aplica)
+  descripcion               String?
+  movimientoId              String                  @unique // egreso que lo originó
+  estado                    EstadoAdelantoEmpleado  @default(PENDIENTE)
+  liquidacionItemConceptoId String?                 @unique // seteado al aplicarse
+
+  beneficiario            Beneficiario             @relation(fields: [beneficiarioId], references: [id])
+  movimiento              Movimiento               @relation("AdelantoMovimientoOrigen", fields: [movimientoId], references: [id])
+  obra                    Obra?                    @relation(fields: [obraId], references: [id])
+  liquidacionItemConcepto LiquidacionItemConcepto? @relation("AdelantoLiquidacionConcepto", fields: [liquidacionItemConceptoId], references: [id])
+
+  createdById String?
+  updatedById String?
+  createdBy   Usuario? @relation("AdelantoCreadoPor", fields: [createdById], references: [id])
+  updatedBy   Usuario? @relation("AdelantoActualizadoPor", fields: [updatedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([beneficiarioId, estado])
+  @@index([fecha])
 }
 
 /// Aplicación de un préstamo a una liquidación concreta (descuento de X$).
@@ -912,6 +963,7 @@ model Movimiento {
   migracionFila      MigracionFila?  @relation(fields: [migracionFilaId], references: [id])
 
   prestamosOriginados PrestamoEmpleado[] @relation("PrestamoMovimientoOrigen")
+  adelantoOriginado   AdelantoEmpleado?  @relation("AdelantoMovimientoOrigen")
   pagoLiquidacion     LiquidacionPago?
 
   imputaciones Imputacion[]
@@ -1087,12 +1139,17 @@ model LiquidacionItemConcepto {
   /// Para PRESTAMO_ENTREGADO: préstamo nuevo que nace de este concepto (lo
   /// setea el service al confirmar).
   prestamoId     String?
+  /// Si true, el concepto ya fue pagado por fuera (egreso directo en billetera
+  /// vía AdelantoEmpleado) y NO suma al "a pagar" del recibo. Queda como línea
+  /// informativa con referencia al movimiento original.
+  pagadoFuera    Boolean                 @default(false)
   orden          Int                     @default(0)
 
   liquidacionItem LiquidacionItem   @relation(fields: [liquidacionItemId], references: [id], onDelete: Cascade)
   obra            Obra?             @relation(fields: [obraId], references: [id])
   categoria       CategoriaGasto?   @relation(fields: [categoriaId], references: [id])
   prestamo        PrestamoEmpleado? @relation("PrestamoConceptoReferencia", fields: [prestamoId], references: [id])
+  adelanto        AdelantoEmpleado? @relation("AdelantoLiquidacionConcepto")
 
   createdAt DateTime @default(now())
 

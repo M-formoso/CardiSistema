@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   CotizacionTipo,
+  EstadoAdelantoEmpleado,
   EstadoCheque,
   EstadoMovimiento,
   EstadoPrestamoEmpleado,
@@ -206,6 +207,29 @@ export class MovimientosService {
       dto.beneficiarioId,
     );
 
+    // Si es un adelanto a empleado (viene adelantoEmpleado en el DTO), validar
+    // que el beneficiario sea EMPLEADO y que la imputación sea a obras (no a
+    // vehículos — un adelanto a empleado se imputa a una obra concreta).
+    const esAdelantoEmpleado = !!dto.adelantoEmpleado;
+    if (esAdelantoEmpleado) {
+      if (imputarAVehiculos) {
+        throw new BadRequestException(
+          'Un adelanto a empleado no puede imputarse a vehículos',
+        );
+      }
+      const ben = dto.beneficiarioId
+        ? await this.prisma.beneficiario.findUnique({
+            where: { id: dto.beneficiarioId },
+            select: { tipo: true },
+          })
+        : null;
+      if (!ben || ben.tipo !== TipoBeneficiario.EMPLEADO) {
+        throw new BadRequestException(
+          'Un adelanto a empleado requiere un beneficiario tipo EMPLEADO',
+        );
+      }
+    }
+
     // Si el egreso es a un beneficiario PROVEEDOR y no viene categoría, auto-
     // asignar la categoría "Pago a proveedor" (código PAGO_PROV). Se crea on
     // demand si no existe todavía — así el feature funciona en prod sin
@@ -224,6 +248,16 @@ export class MovimientosService {
         });
         categoriaIdFinal = cat.id;
       }
+    }
+    // Para adelantos: si no vino categoría, usar "Mano de obra empleados"
+    // (código MANO_OBRA_EMP), creándola on demand.
+    if (esAdelantoEmpleado && !categoriaIdFinal) {
+      const cat = await this.prisma.categoriaGasto.upsert({
+        where: { codigo: 'MANO_OBRA_EMP' },
+        create: { codigo: 'MANO_OBRA_EMP', nombre: 'Mano de obra empleados', orden: 10 },
+        update: {},
+      });
+      categoriaIdFinal = cat.id;
     }
 
     const { montoArs, montoUsd } = this.convertirMontos(dto.monto, caja.moneda, cotizacion);
@@ -247,7 +281,11 @@ export class MovimientosService {
           categoriaId: categoriaIdFinal,
           chequeId: dto.chequeId,
           grupoId,
-          origen: esPrestamoEmpleado ? OrigenMovimiento.PRESTAMO : OrigenMovimiento.MANUAL,
+          origen: esPrestamoEmpleado
+            ? OrigenMovimiento.PRESTAMO
+            : esAdelantoEmpleado
+              ? OrigenMovimiento.ADELANTO
+              : OrigenMovimiento.MANUAL,
           estado: EstadoMovimiento.CONFIRMADO,
           createdById: userId,
           updatedById: userId,
@@ -312,6 +350,31 @@ export class MovimientosService {
         });
       }
 
+      // Si es adelanto a empleado, creo el AdelantoEmpleado en la misma tx.
+      // La obra es la primera (y normalmente única) imputación: un adelanto se
+      // paga a un empleado por una obra concreta.
+      if (esAdelantoEmpleado && dto.beneficiarioId && dto.adelantoEmpleado) {
+        const adelanto = await tx.adelantoEmpleado.create({
+          data: {
+            beneficiarioId: dto.beneficiarioId,
+            fecha: dto.fecha,
+            tipoConcepto: dto.adelantoEmpleado.tipoConcepto,
+            monto: new Prisma.Decimal(dto.monto),
+            moneda: caja.moneda,
+            obraId: imputaciones[0]?.obraId ?? null,
+            descripcion: dto.descripcion,
+            movimientoId: creado.id,
+            estado: EstadoAdelantoEmpleado.PENDIENTE,
+            createdById: userId,
+            updatedById: userId,
+          },
+        });
+        await tx.movimiento.update({
+          where: { id: creado.id },
+          data: { origenId: adelanto.id },
+        });
+      }
+
       return creado;
     });
 
@@ -321,7 +384,11 @@ export class MovimientosService {
       entidad: 'Movimiento',
       entidadId: mov.id,
       despues: { ...mov, imputaciones: mov.imputaciones } as unknown,
-      observacion: esPrestamoEmpleado ? 'Egreso de préstamo a empleado' : undefined,
+      observacion: esPrestamoEmpleado
+        ? 'Egreso de préstamo a empleado'
+        : esAdelantoEmpleado
+          ? `Adelanto a empleado (${dto.adelantoEmpleado?.tipoConcepto})`
+          : undefined,
     });
     return mov;
   }

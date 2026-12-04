@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { createZodDto } from 'nestjs-zod';
-import { CotizacionTipo, EstadoMovimiento, MedioPago, OrigenMovimiento } from '@prisma/client';
+import {
+  CotizacionTipo,
+  EstadoMovimiento,
+  MedioPago,
+  OrigenMovimiento,
+  TipoConceptoLiquidacion,
+} from '@prisma/client';
 
 const ImputacionInputSchema = z
   .object({
@@ -39,11 +45,25 @@ export const CrearEgresoSchema = z
     // seguro mensual repartido entre 3). La SUMA de los montos tiene que
     // ser EXACTAMENTE igual al monto del egreso.
     vehiculos: z.array(VehiculoInputSchema).optional(),
+    // Si viene, el egreso es un pago suelto a un empleado por un concepto de
+    // liquidación (viático, boleto, bono, sueldo…). Requiere beneficiarioId
+    // tipo EMPLEADO. El service crea el AdelantoEmpleado pendiente y, al armar
+    // la próxima liquidación semanal del empleado, aparece pre-cargado como
+    // línea `pagadoFuera=true` (no suma al "a pagar").
+    adelantoEmpleado: z
+      .object({
+        tipoConcepto: z.nativeEnum(TipoConceptoLiquidacion),
+      })
+      .optional(),
   })
   .refine(
     (v) => (v.imputaciones && v.imputaciones.length > 0) || (v.vehiculos && v.vehiculos.length > 0),
     { message: 'El egreso tiene que imputarse a obras o a vehículos' },
-  );
+  )
+  .refine((v) => !v.adelantoEmpleado || !!v.beneficiarioId, {
+    message: 'Un adelanto a empleado requiere beneficiarioId',
+    path: ['beneficiarioId'],
+  });
 export class CrearEgresoDto extends createZodDto(CrearEgresoSchema) {}
 
 export const CrearIngresoSchema = z.object({

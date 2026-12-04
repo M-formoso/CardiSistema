@@ -17,7 +17,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { movimientosService, type MedioPago } from '@/services/movimientosService';
+import {
+  movimientosService,
+  type MedioPago,
+  type TipoConceptoLiquidacion,
+} from '@/services/movimientosService';
 import { cajasService } from '@/services/cajasService';
 import { obrasService } from '@/services/obrasService';
 import { beneficiariosService } from '@/services/beneficiariosService';
@@ -30,8 +34,25 @@ type Linea = { obraId: string; monto: string };
 type LineaVehiculo = { vehiculoId: string; monto: string };
 
 /** Tipos de egreso (reunión Dani 18/11): primero se elige el tipo, después
- *  se filtran las categorías y se decide cómo imputar (obras o vehículos). */
-type TipoEgreso = 'SERVICIO' | 'PROVEEDOR' | 'GENERAL';
+ *  se filtran las categorías y se decide cómo imputar (obras o vehículos).
+ *  MANO_OBRA_EMP = pago suelto a un empleado por un concepto de liquidación
+ *  (viático, boleto, bono, sueldo…); genera un AdelantoEmpleado que se
+ *  pre-carga como "pagado por fuera" en la próxima liquidación semanal. */
+type TipoEgreso = 'SERVICIO' | 'PROVEEDOR' | 'GENERAL' | 'MANO_OBRA_EMP';
+
+/** Conceptos admitidos para un adelanto a empleado. Se omiten CERTIFICACION,
+ *  PRESTAMO_* (tienen su propio flujo), DEDUCCION/VALE (son descuentos que
+ *  solo tienen sentido dentro de la liquidación) y NOTA_SALDO (informativo). */
+const CONCEPTOS_ADELANTO: Array<{ value: TipoConceptoLiquidacion; label: string }> = [
+  { value: 'JORNAL', label: 'Jornal' },
+  { value: 'JORNAL_ESPECIAL', label: 'Jornal especial' },
+  { value: 'HORAS_EXTRA', label: 'Horas extra' },
+  { value: 'SUELDO', label: 'Sueldo' },
+  { value: 'VIATICO', label: 'Viático' },
+  { value: 'BOLETO', label: 'Boleto' },
+  { value: 'BONO', label: 'Bono' },
+  { value: 'VACACIONES', label: 'Vacaciones' },
+];
 
 export type ImputacionSugerida = {
   obraId: string;
@@ -104,6 +125,11 @@ export function NuevoEgresoDialog({
       : '',
   );
   const [lineasVeh, setLineasVeh] = useState<LineaVehiculo[]>([]);
+  // Concepto de liquidación elegido cuando el tipo es MANO_OBRA_EMP. Define
+  // bajo qué rubro (viático, boleto, bono, sueldo…) se carga el adelanto y
+  // cómo aparece pre-cargado en la próxima liquidación del empleado.
+  const [tipoConceptoAdelanto, setTipoConceptoAdelanto] =
+    useState<TipoConceptoLiquidacion | ''>('');
   // Reunión Dani 26/11: el egreso General no debe pedir imputación por obra.
   // Si el usuario quiere ver/modificar el reparto que se generará, toca
   // "Ver detalle de imputación".
@@ -122,12 +148,16 @@ export function NuevoEgresoDialog({
     queryFn: () => beneficiariosService.list({ activo: true }),
   });
   // Las categorías se filtran según el tipo de egreso elegido (reunión 18/11).
+  // MANO_OBRA_EMP no usa el combo de categorías (la auto-asigna el backend),
+  // así que pasamos undefined para no romper la validación de TipoCategoria.
+  const tipoParaCategorias =
+    tipoEgreso === 'MANO_OBRA_EMP' || tipoEgreso === '' ? undefined : tipoEgreso;
   const { data: categorias = [] } = useQuery({
-    queryKey: ['categorias', { tipo: tipoEgreso, soloActivas: true }],
+    queryKey: ['categorias', { tipo: tipoParaCategorias, soloActivas: true }],
     queryFn: () =>
       categoriasService.list({
         soloActivas: true,
-        tipo: tipoEgreso || undefined,
+        tipo: tipoParaCategorias,
       }),
   });
   const { data: vehiculos = [] } = useQuery({
@@ -178,9 +208,11 @@ export function NuevoEgresoDialog({
   // Opciones de beneficiario según tipo elegido (reunión 18/11):
   //  - PROVEEDOR: solo tipo=PROVEEDOR
   //  - SERVICIO/GENERAL: cualquiera (opcional)
-  //  - Préstamo a empleado: solo tipo=EMPLEADO
+  //  - Préstamo a empleado / MANO_OBRA_EMP: solo tipo=EMPLEADO
   const benesFiltrados = useMemo(() => {
-    if (esPrestamoEmpleado) return benes.filter((b) => b.tipo === 'EMPLEADO');
+    if (esPrestamoEmpleado || tipoEgreso === 'MANO_OBRA_EMP') {
+      return benes.filter((b) => b.tipo === 'EMPLEADO');
+    }
     if (tipoEgreso === 'PROVEEDOR') return benes.filter((b) => b.tipo === 'PROVEEDOR');
     // Excluimos EMPRESA_PAGADORA y EMPLEADOS del general (son "origen" o
     // tienen su propio flujo de liquidación)
@@ -207,6 +239,11 @@ export function NuevoEgresoDialog({
     if (tipoEgreso === 'SERVICIO' && !categoriaId) return false;
     if (tipoEgreso === 'GENERAL' && !categoriaId) return false;
     if (tipoEgreso === 'PROVEEDOR' && !beneficiarioId) return false;
+    if (tipoEgreso === 'MANO_OBRA_EMP') {
+      if (!beneficiarioId || !tipoConceptoAdelanto) return false;
+      // Un adelanto se imputa a una única obra
+      if (!lineas[0]?.obraId) return false;
+    }
     if (prestamoRequiereEmpleado) return false;
     if (modoCheque && !chequeId) return false;
 
@@ -254,6 +291,7 @@ export function NuevoEgresoDialog({
     modoCheque,
     chequeId,
     esPagoProveedor,
+    tipoConceptoAdelanto,
   ]);
 
   const m = useMutation({
@@ -310,6 +348,10 @@ export function NuevoEgresoDialog({
         descripcion: descripcion.trim() || undefined,
         chequeId: chequeId || undefined,
         imputaciones,
+        adelantoEmpleado:
+          tipoEgreso === 'MANO_OBRA_EMP' && tipoConceptoAdelanto
+            ? { tipoConcepto: tipoConceptoAdelanto }
+            : undefined,
       });
     },
     onSuccess: () => {
@@ -541,12 +583,18 @@ export function NuevoEgresoDialog({
                     { value: 'SERVICIO', label: 'Servicio', hint: 'EPEC, Rentas, Seguros, etc.' },
                     { value: 'PROVEEDOR', label: 'Proveedor', hint: 'Casa Santos, Prolectric…' },
                     { value: 'GENERAL', label: 'General', hint: 'Reparte entre todas las obras activas' },
+                    {
+                      value: 'MANO_OBRA_EMP',
+                      label: 'Mano de obra empleados',
+                      hint: 'Viático, boleto, bono, sueldo… a un empleado',
+                    },
                   ]}
                   value={tipoEgreso}
                   onChange={(v) => {
                     setTipoEgreso(v as TipoEgreso | '');
                     setCategoriaId('');
                     setBeneficiarioId('');
+                    setTipoConceptoAdelanto('');
                     setVerDetalleImputacionGeneral(false);
                   }}
                   placeholder="Elegí tipo…"
@@ -637,6 +685,38 @@ export function NuevoEgresoDialog({
                 onSubcategoriaChange={setSubcategoriaId}
                 onNueva={() => setNuevaSubcatOpen(true)}
               />
+            </div>
+          )}
+          {tipoEgreso === 'MANO_OBRA_EMP' && (
+            <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-3">
+              <p className="text-[11px] text-muted">
+                Pago suelto a un empleado por un concepto de liquidación. Queda registrado
+                como adelanto PENDIENTE y en la próxima liquidación semanal del empleado
+                aparece pre-cargado como &ldquo;pagado por fuera&rdquo; para no cobrarlo de nuevo.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label>Empleado *</Label>
+                  <Combobox
+                    options={benesOpts}
+                    value={beneficiarioId}
+                    onChange={setBeneficiarioId}
+                    placeholder="Elegí empleado…"
+                    searchPlaceholder="Buscar empleado…"
+                    emptyText="No hay empleados activos."
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Concepto *</Label>
+                  <Combobox
+                    options={CONCEPTOS_ADELANTO.map((c) => ({ value: c.value, label: c.label }))}
+                    value={tipoConceptoAdelanto}
+                    onChange={(v) => setTipoConceptoAdelanto(v as TipoConceptoLiquidacion | '')}
+                    placeholder="Elegí concepto…"
+                    searchPlaceholder="Buscar concepto…"
+                  />
+                </div>
+              </div>
             </div>
           )}
 

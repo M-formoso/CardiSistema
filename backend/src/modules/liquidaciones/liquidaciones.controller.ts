@@ -33,6 +33,16 @@ export class LiquidacionesController {
     return this.liq.findAll(filtros);
   }
 
+  /** Adelantos pendientes de un empleado (opcional ?hasta=YYYY-MM-DD). */
+  @Get('adelantos-pendientes/:beneficiarioId')
+  @RequirePermission('liquidaciones', 'ver')
+  adelantosPendientes(
+    @Param('beneficiarioId') beneficiarioId: string,
+    @Query('hasta') hasta?: string,
+  ) {
+    return this.liq.adelantosPendientesDe(beneficiarioId, hasta ? new Date(hasta) : undefined);
+  }
+
   @Get(':id')
   @RequirePermission('liquidaciones', 'ver')
   findOne(@Param('id') id: string) {

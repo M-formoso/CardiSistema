@@ -40,12 +40,38 @@ export type LiquidacionItemConcepto = {
   descripcion: string;
   cantidad?: string | null;
   valorUnitario?: string | null;
-  monto: string; // signado
+  monto: string; // signado (0 si pagadoFuera)
   obraId?: string | null;
   prestamoId?: string | null;
+  pagadoFuera?: boolean;
   orden: number;
   obra?: { id: string; nombre: string } | null;
   prestamo?: { id: string; fecha: string; monto: string; saldoPendiente: string } | null;
+  adelanto?: {
+    id: string;
+    fecha: string;
+    monto: string;
+    movimientoId: string;
+    movimiento?: { id: string; fecha: string; caja?: { nombre: string } };
+  } | null;
+};
+
+export type AdelantoPendiente = {
+  id: string;
+  beneficiarioId: string;
+  fecha: string;
+  tipoConcepto: TipoConcepto;
+  monto: string;
+  moneda: 'ARS' | 'USD';
+  obraId?: string | null;
+  descripcion?: string | null;
+  movimientoId: string;
+  obra?: { id: string; nombre: string } | null;
+  movimiento?: {
+    id: string;
+    fecha: string;
+    caja?: { id: string; nombre: string };
+  };
 };
 
 export type LiquidacionItem = {
@@ -91,6 +117,10 @@ export type ConceptoInput = {
   categoriaId?: string;
   prestamoId?: string;
   cantidadCuotas?: number; // solo PRESTAMO_ENTREGADO
+  /** Marca el concepto como "pagado por fuera" (viene de un adelanto en
+   *  Billetera). El backend fuerza monto signado = 0 y vincula el adelanto. */
+  pagadoFuera?: boolean;
+  adelantoId?: string;
   orden?: number;
 };
 
@@ -139,6 +169,13 @@ export const liquidacionesService = {
     (await apiClient.patch<LiquidacionResumen>(`/liquidaciones/${id}/estado`, { estado })).data,
   pagar: async (id: string, input: PagarLiquidacionInput) =>
     (await apiClient.post<PagarResult>(`/liquidaciones/${id}/pagar`, input)).data,
+  adelantosPendientes: async (beneficiarioId: string, hasta?: string) =>
+    (
+      await apiClient.get<AdelantoPendiente[]>(
+        `/liquidaciones/adelantos-pendientes/${beneficiarioId}`,
+        { params: hasta ? { hasta } : undefined },
+      )
+    ).data,
 };
 
 /** Mapea cada tipo de concepto al signo lógico que aplicará el backend. */

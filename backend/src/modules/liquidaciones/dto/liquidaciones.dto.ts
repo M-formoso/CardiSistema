@@ -33,6 +33,11 @@ export const ConceptoSchema = z.object({
   prestamoId: z.string().uuid().optional(), // requerido para PRESTAMO_APLICACION
   // Solo para PRESTAMO_ENTREGADO: cantidad de cuotas acordada al dar el préstamo.
   cantidadCuotas: z.coerce.number().int().positive().optional(),
+  /// Si true, el concepto representa un adelanto pagado por fuera desde
+  /// Billetera. No suma ni resta al "a pagar" (monto signado = 0). Requiere
+  /// `adelantoId` del AdelantoEmpleado pendiente que se está aplicando.
+  pagadoFuera: z.boolean().optional(),
+  adelantoId: z.string().uuid().optional(),
   orden: z.coerce.number().int().min(0).optional(),
 });
 export type ConceptoInput = z.infer<typeof ConceptoSchema>;
