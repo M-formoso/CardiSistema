@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -54,17 +54,41 @@ export class CategoriasService {
   }
 
   async create(dto: CreateCategoriaDto, userId: string) {
-    const creada = await this.prisma.categoriaGasto.create({
-      data: { ...dto, createdById: userId, updatedById: userId },
+    // Chequeo previo para dar un error legible (el código es @unique). Si
+    // existe, devolvemos 400 con el nombre de la categoría existente.
+    const existente = await this.prisma.categoriaGasto.findUnique({
+      where: { codigo: dto.codigo },
+      select: { id: true, nombre: true, activo: true },
     });
-    void this.audit.registrar({
-      usuarioId: userId,
-      accion: 'CREAR',
-      entidad: 'CategoriaGasto',
-      entidadId: creada.id,
-      despues: creada as unknown,
-    });
-    return creada;
+    if (existente) {
+      throw new BadRequestException(
+        `Ya existe una categoría con código "${dto.codigo}" (${existente.nombre}${
+          existente.activo ? '' : ' — inactiva'
+        }). Usala o cambiá el código.`,
+      );
+    }
+
+    try {
+      const creada = await this.prisma.categoriaGasto.create({
+        data: { ...dto, createdById: userId, updatedById: userId },
+      });
+      void this.audit.registrar({
+        usuarioId: userId,
+        accion: 'CREAR',
+        entidad: 'CategoriaGasto',
+        entidadId: creada.id,
+        despues: creada as unknown,
+      });
+      return creada;
+    } catch (e) {
+      // Fallback para race condition: dos creaciones simultáneas del mismo código.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new BadRequestException(
+          `Ya existe una categoría con código "${dto.codigo}"`,
+        );
+      }
+      throw e;
+    }
   }
 
   async update(id: string, dto: UpdateCategoriaDto, userId: string) {
