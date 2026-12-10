@@ -1,6 +1,8 @@
 import { Decimal } from 'decimal.js';
 import {
   arsAUsd,
+  calcularSubtotalLiquidacionEmpleado,
+  calcularValorHoraExtra,
   formatearMonto,
   redondearCotizacion,
   redondearMonto,
@@ -190,5 +192,117 @@ describe('formatearMonto', () => {
   it('maneja negativos con signo antes del prefijo', () => {
     expect(formatearMonto('-1234.56', 'ARS')).toBe('-$ 1.234,56');
     expect(formatearMonto('-1800', 'USD')).toBe('-US$ 1.800,00');
+  });
+});
+
+describe('calcularSubtotalLiquidacionEmpleado', () => {
+  const vacio = {
+    dias: '0',
+    jornal: '0',
+    horasExtras: '0',
+    valorHoraExtra: '0',
+    porTanto: [],
+    viaticos: [],
+    bonos: [],
+    boletos: [],
+  };
+
+  it('solo jornales (5 días × 50.000)', () => {
+    expect(
+      calcularSubtotalLiquidacionEmpleado({
+        ...vacio,
+        dias: '5',
+        jornal: '50000',
+      }).toString(),
+    ).toBe('250000');
+  });
+
+  it('suma jornales + horas extra con jornal/8', () => {
+    expect(
+      calcularSubtotalLiquidacionEmpleado({
+        ...vacio,
+        dias: '5',
+        jornal: '50000',
+        horasExtras: '4',
+        valorHoraExtra: '6250',
+      }).toString(),
+    ).toBe('275000');
+  });
+
+  it('suma viáticos, bonos y por-tanto', () => {
+    expect(
+      calcularSubtotalLiquidacionEmpleado({
+        ...vacio,
+        dias: '5',
+        jornal: '50000',
+        porTanto: [{ monto: '10000' }],
+        viaticos: [{ monto: '8000' }, { monto: '2000' }],
+        bonos: [{ monto: '5000' }],
+      }).toString(),
+    ).toBe('275000');
+  });
+
+  it('suma boletos como cantidad × valor', () => {
+    expect(
+      calcularSubtotalLiquidacionEmpleado({
+        ...vacio,
+        boletos: [
+          { cantidad: '6', valorUnitario: '5000' },
+          { cantidad: '4', valorUnitario: '5000' },
+        ],
+      }).toString(),
+    ).toBe('50000');
+  });
+
+  it('préstamo entregado suma, aplicación resta', () => {
+    expect(
+      calcularSubtotalLiquidacionEmpleado({
+        ...vacio,
+        dias: '5',
+        jornal: '50000',
+        prestamoEntregado: '20000',
+        aplicacionesPrestamo: [{ monto: '10000' }, { monto: '5000' }],
+      }).toString(),
+    ).toBe('255000');
+  });
+
+  it('caso con strings vacíos del form — no explota, los toma como 0', () => {
+    expect(
+      calcularSubtotalLiquidacionEmpleado({
+        dias: '',
+        jornal: '',
+        horasExtras: '',
+        valorHoraExtra: '',
+        porTanto: [{ monto: '' }],
+        viaticos: [],
+        bonos: [],
+        boletos: [{ cantidad: '', valorUnitario: '' }],
+        prestamoEntregado: null,
+        aplicacionesPrestamo: [{ monto: '' }],
+      }).toString(),
+    ).toBe('0');
+  });
+});
+
+describe('calcularValorHoraExtra', () => {
+  it('devuelve jornal/8 sin recargo (caso Dani: 50.000 → 6.250)', () => {
+    expect(calcularValorHoraExtra('50000')!.toString()).toBe('6250');
+    expect(calcularValorHoraExtra(50000)!.toString()).toBe('6250');
+  });
+
+  it('redondea half-up a 2 decimales', () => {
+    expect(calcularValorHoraExtra('10000')!.toString()).toBe('1250');
+    expect(calcularValorHoraExtra('12345')!.toString()).toBe('1543.13');
+  });
+
+  it('devuelve null para jornal null/undefined/vacío', () => {
+    expect(calcularValorHoraExtra(null)).toBeNull();
+    expect(calcularValorHoraExtra(undefined)).toBeNull();
+    expect(calcularValorHoraExtra('')).toBeNull();
+  });
+
+  it('devuelve 0 cuando el jornal es 0', () => {
+    expect(calcularValorHoraExtra(0)!.toString()).toBe('0');
+    expect(calcularValorHoraExtra('0')!.toString()).toBe('0');
   });
 });

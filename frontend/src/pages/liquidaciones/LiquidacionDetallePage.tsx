@@ -107,6 +107,8 @@ export function LiquidacionDetallePage() {
 
   const esBorrador = liq.estado === 'BORRADOR';
   const esPagable = liq.estado === 'APROBADA' || liq.estado === 'PAGADA_PARCIAL';
+  // A4 (acta 2026-12-10): editar permitido en todos los estados salvo CERRADA.
+  const esEditable = liq.estado !== 'CERRADA';
   const saldo = Number(liq.totalAPagar) - Number(liq.totalPagado);
 
   return (
@@ -141,7 +143,7 @@ export function LiquidacionDetallePage() {
               <>
                 <span className="text-sm text-muted">·</span>
                 <span className={`text-sm ${saldo > 0 ? 'text-warning' : 'text-success'}`}>
-                  {saldo > 0 ? 'Saldo pendiente' : 'A favor'}:{' '}
+                  {saldo > 0 ? 'Saldo pendiente' : 'Pagado de más'}:{' '}
                   <span className="font-medium num">{formatearMonto(Math.abs(saldo), 'ARS')}</span>
                 </span>
               </>
@@ -150,20 +152,20 @@ export function LiquidacionDetallePage() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
+          {esEditable && (
+            <Button variant="outline" onClick={() => setAgregandoNuevo(true)}>
+              <Plus className="h-4 w-4 mr-1" />
+              Agregar recibo
+            </Button>
+          )}
           {esBorrador && (
-            <>
-              <Button variant="outline" onClick={() => setAgregandoNuevo(true)}>
-                <Plus className="h-4 w-4 mr-1" />
-                Agregar recibo
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => cambiarEstadoMut.mutate('APROBADA')}
-                disabled={liq.items.length === 0}
-              >
-                Aprobar
-              </Button>
-            </>
+            <Button
+              variant="outline"
+              onClick={() => cambiarEstadoMut.mutate('APROBADA')}
+              disabled={liq.items.length === 0}
+            >
+              Aprobar
+            </Button>
           )}
           {/* El recibo se descarga solo cuando ya hubo pago (parcial o total) */}
           {liq.items.length > 0 &&
@@ -200,7 +202,7 @@ export function LiquidacionDetallePage() {
           <ReciboCard
             key={item.id}
             item={item}
-            esBorrador={esBorrador}
+            editable={esEditable}
             onEditar={() => setEditItem(item)}
             onEliminar={() => {
               if (confirm(`¿Quitar el recibo de ${item.nombreLibre}?`))
@@ -311,12 +313,12 @@ async function imprimirRecibos(liquidacionId: string) {
 
 function ReciboCard({
   item,
-  esBorrador,
+  editable,
   onEditar,
   onEliminar,
 }: {
   item: LiquidacionItem;
-  esBorrador: boolean;
+  editable: boolean;
   onEditar: () => void;
   onEliminar: () => void;
 }) {
@@ -341,7 +343,7 @@ function ReciboCard({
             <div className="text-xs text-muted">A pagar</div>
             <div className="text-lg font-bold num">{formatearMonto(item.aPagar, 'ARS')}</div>
           </div>
-          {esBorrador && (
+          {editable && (
             <div className="flex gap-1">
               <Button variant="outline" size="sm" onClick={onEditar}>
                 Editar
@@ -554,6 +556,18 @@ function ReciboFormDialog({
         if (!c.descripcion.trim()) throw new Error('Cada concepto necesita descripción');
         if (c.tipo === 'PRESTAMO_APLICACION' && !c.prestamoId) {
           throw new Error('El descuento de préstamo requiere elegir un préstamo');
+        }
+        // A3 (acta 2026-12-10): días con jornal $0 (o horas con valor $0) es
+        // un olvido típico. Lo bloqueamos acá además de en el backend.
+        const cant = Number(c.cantidad) || 0;
+        const val = Number(c.valorUnitario) || 0;
+        if (c.tipo === 'JORNAL' && cant > 0 && val <= 0) {
+          throw new Error('Hay días cargados con jornal en $0. Poné el jornal antes de guardar.');
+        }
+        if (c.tipo === 'HORAS_EXTRA' && cant > 0 && val <= 0) {
+          throw new Error(
+            'Hay horas extra cargadas con valor $0. Poné el valor antes de guardar.',
+          );
         }
       }
 

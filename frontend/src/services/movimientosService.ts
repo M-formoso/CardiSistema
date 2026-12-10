@@ -74,6 +74,12 @@ export type ListadoMovimientos = {
   data: Movimiento[];
 };
 
+export type MovimientoPapelera = Movimiento & {
+  deletedAt: string;
+  deletedReason?: string | null;
+  deletedBy?: { id: string; nombre: string; username: string } | null;
+};
+
 export type FiltrosMovimientos = {
   cajaId?: string;
   tipo?: TipoMovimiento;
@@ -193,6 +199,23 @@ export const movimientosService = {
   },
   anular: async (id: string, motivo: string) => {
     const { data } = await apiClient.post(`/movimientos/${id}/anular`, { motivo });
+    return data;
+  },
+  // B5/B6 (acta 2026-12-10)
+  eliminar: async (id: string, motivo?: string) => {
+    const { data } = await apiClient.delete(`/movimientos/${id}`, { data: { motivo } });
+    return data as { eliminados: number };
+  },
+  solicitarAnulacion: async (id: string, motivo: string) => {
+    const { data } = await apiClient.post(`/movimientos/${id}/solicitar-anulacion`, { motivo });
+    return data;
+  },
+  papelera: async () => {
+    const { data } = await apiClient.get<MovimientoPapelera[]>('/movimientos/papelera');
+    return data;
+  },
+  restaurar: async (id: string) => {
+    const { data } = await apiClient.post(`/movimientos/papelera/${id}/restaurar`);
     return data;
   },
   editar: async (id: string, patch: EditarMovimientoInput) => {

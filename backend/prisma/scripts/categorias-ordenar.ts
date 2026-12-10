@@ -37,12 +37,12 @@ type Cat = {
 
 const CATALOGO: Cat[] = [
   // --- Empleados ---
-  { codigo: 'JORN', nombre: 'Jornales', tipo: 'EMPLEADO', orden: 10 },
-  { codigo: 'VIAT', nombre: 'Viáticos', tipo: 'EMPLEADO', orden: 11 },
-  { codigo: 'PREST_EMP', nombre: 'Préstamos a empleados', tipo: 'EMPLEADO', orden: 12 },
-  { codigo: 'LIQ_EMP', nombre: 'Liquidación empleado', tipo: 'EMPLEADO', orden: 13 },
-  { codigo: 'VAC', nombre: 'Vacaciones', tipo: 'EMPLEADO', orden: 14 },
-  { codigo: 'AGUIN', nombre: 'Aguinaldo', tipo: 'EMPLEADO', orden: 15 },
+  { codigo: 'JORN', nombre: 'Jornales', tipo: 'MANO_DE_OBRA', orden: 10 },
+  { codigo: 'VIAT', nombre: 'Viáticos', tipo: 'MANO_DE_OBRA', orden: 11 },
+  { codigo: 'PREST_EMP', nombre: 'Préstamos a empleados', tipo: 'MANO_DE_OBRA', orden: 12 },
+  { codigo: 'LIQ_EMP', nombre: 'Liquidación empleado', tipo: 'MANO_DE_OBRA', orden: 13 },
+  { codigo: 'VAC', nombre: 'Vacaciones', tipo: 'MANO_DE_OBRA', orden: 14 },
+  { codigo: 'AGUIN', nombre: 'Aguinaldo', tipo: 'MANO_DE_OBRA', orden: 15 },
 
   // --- Aportes sindicales / seguros empleado ---
   { codigo: 'UOCRA', nombre: 'UOCRA', tipo: 'SERVICIO', orden: 20 },

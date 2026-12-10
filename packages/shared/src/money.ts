@@ -177,6 +177,100 @@ export function validarSumaImputaciones(
 }
 
 /**
+ * Valor de la hora extra a partir del jornal diario.
+ *
+ * Convención Cardi: jornada de 8 horas, hora extra = jornal / 8 (sin
+ * recargo). Si más adelante se decide aplicar un recargo (ej. ×1,5), debe
+ * hacerse como un override explícito, no acá.
+ *
+ * - `null` si no hay jornal cargado.
+ * - Se redondea a 2 decimales (half-up).
+ */
+export function calcularValorHoraExtra(jornal: MontoInput | null | undefined): Decimal | null {
+  if (jornal === null || jornal === undefined || jornal === '') return null;
+  const j = toDecimal(jornal);
+  if (j.isZero()) return new Decimal(0);
+  return redondearMonto(j.div(8));
+}
+
+/**
+ * Input para calcular el subtotal a pagar de un empleado en una certificación
+ * (liquidación semanal). Todos los montos ya son numéricos — el caller
+ * traduce strings de inputs del form a número antes de llamar.
+ *
+ * Reglas (acta 2026-12-10, A2):
+ * - El subtotal **tiene que ser idéntico** al total general, y el total general
+ *   es la suma de los subtotales por empleado. Ese es el único orden correcto.
+ * - Préstamo entregado suma; aplicación de préstamo resta.
+ * - Boletos = cantidad × valorUnitario por línea.
+ */
+export type SubtotalLiquidacionEmpleadoInput = {
+  dias: MontoInput;
+  jornal: MontoInput;
+  horasExtras: MontoInput;
+  valorHoraExtra: MontoInput;
+  porTanto: Array<{ monto: MontoInput }>;
+  viaticos: Array<{ monto: MontoInput }>;
+  bonos: Array<{ monto: MontoInput }>;
+  boletos: Array<{ cantidad: MontoInput; valorUnitario: MontoInput }>;
+  prestamoEntregado?: MontoInput | null;
+  aplicacionesPrestamo?: Array<{ monto: MontoInput }>;
+};
+
+function sumarMontos(items: Array<{ monto: MontoInput }>): Decimal {
+  return items.reduce((acc, i) => acc.add(toDecimalFlexible(i.monto)), new Decimal(0));
+}
+
+function toDecimalFlexible(value: MontoInput | '' | null | undefined): Decimal {
+  if (value === null || value === undefined || value === '') return new Decimal(0);
+  const d = new Decimal(value);
+  if (!d.isFinite()) return new Decimal(0);
+  return d;
+}
+
+/**
+ * Calcula el "a pagar" de un empleado en una certificación, sumando todo lo
+ * que le corresponde (jornales, horas extra, por-tanto, viáticos, bonos,
+ * boletos, préstamo entregado) y restando lo que se le descuenta
+ * (aplicaciones de préstamos vigentes).
+ *
+ * Usar en la vista previa del wizard y en el total general. Si algún día el
+ * cálculo cambia (ej: deducciones por adelantos), este es el único lugar
+ * a tocar.
+ */
+export function calcularSubtotalLiquidacionEmpleado(
+  input: SubtotalLiquidacionEmpleadoInput,
+): Decimal {
+  const dias = toDecimalFlexible(input.dias);
+  const jornal = toDecimalFlexible(input.jornal);
+  const horasExtras = toDecimalFlexible(input.horasExtras);
+  const valorHoraExtra = toDecimalFlexible(input.valorHoraExtra);
+
+  const montoDias = dias.mul(jornal);
+  const montoHoras = horasExtras.mul(valorHoraExtra);
+  const porTanto = sumarMontos(input.porTanto);
+  const viaticos = sumarMontos(input.viaticos);
+  const bonos = sumarMontos(input.bonos);
+  const boletos = input.boletos.reduce(
+    (acc, b) => acc.add(toDecimalFlexible(b.cantidad).mul(toDecimalFlexible(b.valorUnitario))),
+    new Decimal(0),
+  );
+  const prestamoEntregado = toDecimalFlexible(input.prestamoEntregado);
+  const aplicaciones = sumarMontos(input.aplicacionesPrestamo ?? []);
+
+  return redondearMonto(
+    montoDias
+      .add(montoHoras)
+      .add(porTanto)
+      .add(viaticos)
+      .add(bonos)
+      .add(boletos)
+      .add(prestamoEntregado)
+      .sub(aplicaciones),
+  );
+}
+
+/**
  * Formato argentino: "$ 1.234,56" (ARS) o "US$ 1.234,56" (USD).
  * Útil en PDFs / respuestas de API. El frontend usa Intl.NumberFormat.
  */

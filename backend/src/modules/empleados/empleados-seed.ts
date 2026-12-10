@@ -13,6 +13,7 @@ import type {
   SituacionFiscal,
 } from '@prisma/client';
 import { SituacionFiscal as SF, TipoBeneficiario } from '@prisma/client';
+import { calcularValorHoraExtra } from '@cardi/shared';
 
 export type EmpleadoInicial = {
   nombre: string;
@@ -94,7 +95,9 @@ export async function cargarEmpleadosIniciales(
       ? (categoriaPorCodigo.get(emp.categoriaCodigo)?.id ?? null)
       : null;
 
-    const valorHoraExtra = emp.jornal ? Math.round((emp.jornal / 8) * 1.5) : null;
+    // Hora extra = jornal/8 (sin recargo). Se deriva siempre del jornal.
+    const valorHoraExtraDec = calcularValorHoraExtra(emp.jornal ?? null);
+    const valorHoraExtra = valorHoraExtraDec ? valorHoraExtraDec.toNumber() : null;
 
     if (existente) {
       // Update: completo solo campos vacíos (no piso ediciones manuales)

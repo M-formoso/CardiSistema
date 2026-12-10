@@ -42,6 +42,7 @@ export type Empleado = {
   aliases?: Array<{ id: string; alias: string }>;
 };
 
+// El valor hora extra se deriva del jornal en el backend (jornal/8); no se envía.
 export type CreateEmpleadoInput = {
   nombre: string;
   dni?: string;
@@ -51,7 +52,6 @@ export type CreateEmpleadoInput = {
   situacionFiscal?: SituacionFiscal;
   fechaIngreso: string;
   jornal?: number;
-  valorHoraExtra?: number;
   obraActualId?: string;
   contacto?: string;
   observaciones?: string;
@@ -103,7 +103,7 @@ export const empleadosService = {
     (await apiClient.get<EmpleadoJornalHistorico[]>(`/empleados/${id}/jornales`)).data,
   actualizarJornal: async (
     id: string,
-    input: { jornal: number; valorHoraExtra?: number; vigenteDesde?: string; motivo?: string },
+    input: { jornal: number; vigenteDesde?: string; motivo?: string },
   ) =>
     (await apiClient.put<EmpleadoJornalHistorico>(`/empleados/${id}/jornal`, input)).data,
   liquidacionesDe: async (id: string) =>

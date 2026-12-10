@@ -1168,12 +1168,11 @@ function NuevaSubcategoriaDialog({
   onClose: () => void;
   onCreada: (cat: Categoria) => void;
 }) {
-  const [codigo, setCodigo] = useState('');
   const [nombre, setNombre] = useState('');
   const m = useMutation({
+    // D10: el código lo genera el backend desde el nombre.
     mutationFn: () =>
       categoriasService.create({
-        codigo: codigo.trim().toUpperCase(),
         nombre: nombre.trim(),
         tipo: padre.tipo,
         vinculadaVehiculo: padre.vinculadaVehiculo,
@@ -1202,32 +1201,19 @@ function NuevaSubcategoriaDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!codigo.trim() || !nombre.trim()) return toast.error('Código y nombre son obligatorios');
+            if (!nombre.trim()) return toast.error('El nombre es obligatorio');
             m.mutate();
           }}
           className="space-y-3"
         >
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label>Código *</Label>
-              <Input
-                value={codigo}
-                onChange={(e) =>
-                  setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))
-                }
-                placeholder="Ej: VIAT_PASAJE"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Nombre *</Label>
-              <Input
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                placeholder="Ej: Viático pasajes"
-                required
-              />
-            </div>
+          <div className="space-y-1">
+            <Label>Nombre *</Label>
+            <Input
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              placeholder="Ej: Viático pasajes"
+              required
+            />
           </div>
           <DialogFooter>
             <Button variant="outline" type="button" onClick={onClose}>
@@ -1254,7 +1240,6 @@ function NuevaCategoriaGastoDialog({
    * elegido (ej: estoy en modo SERVICIO → arranco en SERVICIO). */
   tipoInicial?: Categoria['tipo'];
 }) {
-  const [codigo, setCodigo] = useState('');
   const [nombre, setNombre] = useState('');
   const [tipo, setTipo] = useState<Categoria['tipo']>(tipoInicial);
   // Reunión Dani 18/11: cuando se crea una categoría de SERVICIO, puede
@@ -1264,9 +1249,9 @@ function NuevaCategoriaGastoDialog({
   const [vinculadaVehiculo, setVinculadaVehiculo] = useState(false);
 
   const m = useMutation({
+    // D10: el código lo genera el backend desde el nombre.
     mutationFn: () =>
       categoriasService.create({
-        codigo: codigo.trim().toUpperCase(),
         nombre: nombre.trim(),
         tipo,
         vinculadaVehiculo: tipo === 'SERVICIO' ? vinculadaVehiculo : false,
@@ -1294,31 +1279,19 @@ function NuevaCategoriaGastoDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!codigo.trim() || !nombre.trim())
-              return toast.error('Código y nombre son obligatorios');
+            if (!nombre.trim()) return toast.error('El nombre es obligatorio');
             m.mutate();
           }}
           className="space-y-4"
         >
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>Código *</Label>
-              <Input
-                value={codigo}
-                onChange={(e) => setCodigo(e.target.value)}
-                placeholder="FLETE, COMB, IMP…"
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Nombre *</Label>
-              <Input
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
-                placeholder="Fletes, Combustible…"
-                required
-              />
-            </div>
+          <div className="space-y-2">
+            <Label>Nombre *</Label>
+            <Input
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              placeholder="Fletes, Combustible…"
+              required
+            />
           </div>
           <div className="space-y-2">
             <Label>Tipo *</Label>
@@ -1327,7 +1300,7 @@ function NuevaCategoriaGastoDialog({
                 { value: 'SERVICIO', label: 'Servicio', hint: 'EPEC, Rentas, Seguros…' },
                 { value: 'PROVEEDOR', label: 'Proveedor', hint: 'Casa Santos, Prolectric…' },
                 { value: 'GENERAL', label: 'General', hint: 'Gastos generales' },
-                { value: 'EMPLEADO', label: 'Empleado', hint: 'Jornales, préstamos' },
+                { value: 'MANO_DE_OBRA', label: 'Mano de obra', hint: 'Contratistas, oficios externos' },
                 { value: 'INGRESO', label: 'Ingreso', hint: 'Solo para ingresos' },
               ]}
               value={tipo}

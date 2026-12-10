@@ -373,8 +373,9 @@ function EmpleadoDialog({
     empleado?.legajo?.fechaIngreso?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
   );
   const [jornal, setJornal] = useState(empleado?.legajo?.jornal ?? '');
-  const [horaExtra, setHoraExtra] = useState(empleado?.legajo?.valorHoraExtra ?? '');
   const [obraActualId, setObraActualId] = useState(empleado?.legajo?.obraActualId ?? '');
+  // Hora extra = jornal/8 (derivada; no se edita a mano).
+  const horaExtraDerivada = jornal ? Number(jornal) / 8 : null;
 
   const catSel = categorias.find((c) => c.id === categoriaId);
 
@@ -400,7 +401,6 @@ function EmpleadoDialog({
             situacionFiscal: situacion,
             fechaIngreso,
             jornal: jornal ? Number(jornal) : undefined,
-            valorHoraExtra: horaExtra ? Number(horaExtra) : undefined,
             obraActualId: obraActualId || undefined,
           }),
     onSuccess: () => {
@@ -496,9 +496,6 @@ function EmpleadoDialog({
                       empleadosService
                         .actualizarJornal(empleado.id, {
                           jornal: Number(c.jornal),
-                          valorHoraExtra: c.jornal
-                            ? Math.round((Number(c.jornal) / 8) * 1.5)
-                            : undefined,
                           motivo: `Cambio de categoría a "${c.nombre}"`,
                         })
                         .then(() => {
@@ -559,20 +556,19 @@ function EmpleadoDialog({
               </Select>
             </div>
             {!empleado && (
-              <>
-                <div className="space-y-2">
-                  <Label>Jornal</Label>
-                  <MoneyInput
-                    value={jornal}
-                    onChange={setJornal}
-                    placeholder={catSel?.jornal ? `Default: ${catSel.jornal}` : ''}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Valor hora extra</Label>
-                  <MoneyInput value={horaExtra} onChange={setHoraExtra} />
-                </div>
-              </>
+              <div className="space-y-2">
+                <Label>Jornal</Label>
+                <MoneyInput
+                  value={jornal}
+                  onChange={setJornal}
+                  placeholder={catSel?.jornal ? `Default: ${catSel.jornal}` : ''}
+                />
+                {horaExtraDerivada != null && (
+                  <p className="text-xs text-muted">
+                    Hora extra: {formatearMonto(horaExtraDerivada, 'ARS')} (jornal / 8)
+                  </p>
+                )}
+              </div>
             )}
           </div>
           <DialogFooter>

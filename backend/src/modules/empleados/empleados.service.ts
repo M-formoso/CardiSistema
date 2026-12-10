@@ -15,6 +15,18 @@ import type {
   UpdateEmpleadoDto,
 } from './dto/empleados.dto';
 import { cargarEmpleadosIniciales } from './empleados-seed';
+import { calcularValorHoraExtra } from '@cardi/shared';
+
+/**
+ * Devuelve el `valorHoraExtra` como Prisma.Decimal a partir del jornal.
+ * La hora extra es un campo derivado: jornal/8 (sin recargo). Cualquier valor
+ * que llegue desde el frontend se ignora a propósito — ver A1 del acta
+ * 2026-12-10.
+ */
+function deriveHoraExtra(jornal: Prisma.Decimal | null): Prisma.Decimal | null {
+  const d = calcularValorHoraExtra(jornal ? jornal.toString() : null);
+  return d ? new Prisma.Decimal(d.toFixed(2)) : null;
+}
 
 /**
  * Empleados: ABM sobre Beneficiario(EMPLEADO) + EmpleadoLegajo.
@@ -122,24 +134,22 @@ export class EmpleadosService {
     const hoy = new Date();
 
     // Si se asigna una categoría y no viene jornal propio, se hereda.
+    // `valorHoraExtra` se deriva siempre del jornal (jornal/8), ignorando el DTO.
     let jornalDecimal = dto.jornal != null ? new Prisma.Decimal(dto.jornal.toFixed(2)) : null;
-    let valorHoraExtraDecimal =
-      dto.valorHoraExtra != null ? new Prisma.Decimal(dto.valorHoraExtra.toFixed(2)) : null;
     let jornalMotivo = 'Jornal inicial';
 
-    if (dto.categoriaId && (jornalDecimal == null || valorHoraExtraDecimal == null)) {
+    if (dto.categoriaId && jornalDecimal == null) {
       const cat = await this.prisma.categoriaEmpleado.findUnique({
         where: { id: dto.categoriaId },
       });
       if (!cat) throw new NotFoundException('Categoría no encontrada');
-      if (jornalDecimal == null && cat.jornal) {
+      if (cat.jornal) {
         jornalDecimal = new Prisma.Decimal(cat.jornal);
         jornalMotivo = `Heredado de categoría "${cat.nombre}"`;
       }
-      if (valorHoraExtraDecimal == null && cat.valorHoraExtra) {
-        valorHoraExtraDecimal = new Prisma.Decimal(cat.valorHoraExtra);
-      }
     }
+
+    const valorHoraExtraDecimal = deriveHoraExtra(jornalDecimal);
 
     const creado = await this.prisma.$transaction(async (tx) => {
       const beneficiario = await tx.beneficiario.create({
@@ -273,8 +283,8 @@ export class EmpleadosService {
     }
 
     const jornal = new Prisma.Decimal(dto.jornal.toFixed(2));
-    const valorHoraExtra =
-      dto.valorHoraExtra != null ? new Prisma.Decimal(dto.valorHoraExtra.toFixed(2)) : null;
+    // Hora extra = jornal/8 (derivado, no se acepta override del DTO).
+    const valorHoraExtra = deriveHoraExtra(jornal);
     const vigenteDesde = dto.vigenteDesde ?? new Date();
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -293,7 +303,7 @@ export class EmpleadosService {
         where: { id: emp.legajo!.id },
         data: {
           jornal,
-          valorHoraExtra: valorHoraExtra ?? undefined,
+          valorHoraExtra,
         },
       });
 

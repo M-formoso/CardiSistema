@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { movimientosService, type Movimiento } from '@/services/movimientosService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { useAuthStore } from '@/stores/authStore';
 
 const ESTADO_VARIANTE: Record<Movimiento['estado'], 'default' | 'success' | 'warning' | 'muted' | 'danger'> = {
   CONFIRMADO: 'success',
@@ -61,6 +62,11 @@ export function MovimientoDetalleDialog({
   const [modoAnular, setModoAnular] = useState(false);
   const [motivo, setMotivo] = useState('');
 
+  // B5/B6 (acta 2026-12-10): ADMIN elimina directo, el resto solicita anulación.
+  const usuario = useAuthStore((s) => s.usuario);
+  const puedeEliminar =
+    usuario?.rol === 'ADMIN' || usuario?.permisos?.includes('movimientos:eliminar');
+
   const { data: mov, isLoading } = useQuery({
     queryKey: ['movimiento', movimientoId],
     queryFn: () => movimientosService.get(movimientoId!),
@@ -68,19 +74,27 @@ export function MovimientoDetalleDialog({
   });
 
   const anularMut = useMutation({
-    mutationFn: () => movimientosService.anular(movimientoId!, motivo.trim()),
+    mutationFn: () =>
+      puedeEliminar
+        ? movimientosService.eliminar(movimientoId!, motivo.trim())
+        : movimientosService.solicitarAnulacion(movimientoId!, motivo.trim()),
     onSuccess: () => {
-      toast.success('Movimiento anulado');
+      toast.success(
+        puedeEliminar
+          ? 'Movimiento eliminado — pasó a la papelera'
+          : 'Solicitud de anulación enviada',
+      );
       qc.invalidateQueries({ queryKey: ['movimientos'] });
       qc.invalidateQueries({ queryKey: ['cajas', 'saldos'] });
       qc.invalidateQueries({ queryKey: ['movimiento', movimientoId] });
+      qc.invalidateQueries({ queryKey: ['papelera-movimientos'] });
       onChanged();
       handleClose();
     },
     onError: (e) =>
       toast.error(
         (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
-          'No se pudo anular',
+          'No se pudo procesar',
       ),
   });
 
@@ -237,7 +251,7 @@ export function MovimientoDetalleDialog({
             {modoAnular && (
               <section className="rounded-lg border border-danger/40 bg-danger/5 p-3 space-y-2">
                 <Label className="text-sm font-semibold text-danger">
-                  Motivo de la anulación *
+                  Motivo {puedeEliminar ? 'de la eliminación' : 'de la anulación'} *
                 </Label>
                 <Textarea
                   value={motivo}
@@ -247,8 +261,9 @@ export function MovimientoDetalleDialog({
                   autoFocus
                 />
                 <p className="text-[11px] text-muted">
-                  La anulación crea un movimiento de REVERSA. El original queda en estado ANULADO
-                  con el motivo y la fecha. No se borra nada.
+                  {puedeEliminar
+                    ? 'El movimiento desaparece de la billetera y el saldo se recompone. Queda en la papelera por 30 días y se puede restaurar.'
+                    : 'Queda marcada una solicitud de anulación. Un administrador revisa y aprueba.'}
                 </p>
               </section>
             )}
@@ -282,7 +297,7 @@ export function MovimientoDetalleDialog({
               )}
               <Button variant="danger" onClick={() => setModoAnular(true)}>
                 <XCircle className="h-4 w-4 mr-1" />
-                Anular
+                {puedeEliminar ? 'Eliminar' : 'Solicitar anulación'}
               </Button>
             </>
           )}
@@ -295,7 +310,7 @@ export function MovimientoDetalleDialog({
                   setMotivo('');
                 }}
               >
-                Cancelar anulación
+                Cancelar
               </Button>
               <Button
                 variant="danger"
@@ -304,8 +319,10 @@ export function MovimientoDetalleDialog({
               >
                 {anularMut.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
+                ) : puedeEliminar ? (
+                  'Confirmar eliminación'
                 ) : (
-                  'Confirmar anulación'
+                  'Enviar solicitud'
                 )}
               </Button>
             </>

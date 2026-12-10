@@ -198,7 +198,8 @@ function CategoriaDialog({
   const [codigo, setCodigo] = useState(categoria?.codigo ?? '');
   const [nombre, setNombre] = useState(categoria?.nombre ?? '');
   const [jornal, setJornal] = useState(categoria?.jornal ?? '');
-  const [horaExtra, setHoraExtra] = useState(categoria?.valorHoraExtra ?? '');
+  // Hora extra = jornal/8 (derivada; no se edita a mano).
+  const horaExtraDerivada = jornal ? Number(jornal) / 8 : null;
 
   const m = useMutation({
     mutationFn: () =>
@@ -211,7 +212,6 @@ function CategoriaDialog({
             codigo: codigo.trim(),
             nombre: nombre.trim(),
             jornal: jornal ? Number(jornal) : undefined,
-            valorHoraExtra: horaExtra ? Number(horaExtra) : undefined,
           }),
     onSuccess: () => {
       toast.success(categoria ? 'Categoría actualizada' : 'Categoría creada');
@@ -266,15 +266,14 @@ function CategoriaDialog({
             </div>
           </div>
           {!categoria && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label>Jornal inicial</Label>
-                <MoneyInput value={jornal} onChange={setJornal} />
-              </div>
-              <div className="space-y-2">
-                <Label>Valor hora extra</Label>
-                <MoneyInput value={horaExtra} onChange={setHoraExtra} />
-              </div>
+            <div className="space-y-2">
+              <Label>Jornal inicial</Label>
+              <MoneyInput value={jornal} onChange={setJornal} />
+              {horaExtraDerivada != null && (
+                <p className="text-xs text-muted">
+                  Hora extra: {formatearMonto(horaExtraDerivada, 'ARS')} (jornal / 8)
+                </p>
+              )}
             </div>
           )}
           <DialogFooter>
@@ -299,15 +298,15 @@ function ActualizarJornalDialog({
   onSaved: () => void;
 }) {
   const [jornal, setJornal] = useState(categoria.jornal ?? '');
-  const [horaExtra, setHoraExtra] = useState(categoria.valorHoraExtra ?? '');
   const [motivo, setMotivo] = useState('');
   const [propagarATodos, setPropagarATodos] = useState(false);
+  // Hora extra = jornal/8 (derivada; se recalcula sola).
+  const horaExtraDerivada = jornal ? Number(jornal) / 8 : null;
 
   const m = useMutation({
     mutationFn: () =>
       categoriasEmpleadosService.actualizarJornal(categoria.id, {
         jornal: Number(jornal),
-        valorHoraExtra: horaExtra ? Number(horaExtra) : undefined,
         motivo: motivo.trim() || undefined,
         propagarATodos,
       }),
@@ -342,20 +341,20 @@ function ActualizarJornalDialog({
           }}
           className="space-y-4"
         >
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>Nuevo jornal *</Label>
-              <MoneyInput value={jornal} onChange={setJornal} required />
+          <div className="space-y-2">
+            <Label>Nuevo jornal *</Label>
+            <MoneyInput value={jornal} onChange={setJornal} required />
+            <div className="flex flex-col gap-0.5">
               {categoria.jornal && (
-                <p className="text-xs text-muted">Anterior: {formatearMonto(categoria.jornal, 'ARS')}</p>
+                <p className="text-xs text-muted">
+                  Anterior: {formatearMonto(categoria.jornal, 'ARS')}
+                </p>
               )}
-            </div>
-            <div className="space-y-2">
-              <Label>Valor hora extra</Label>
-              <MoneyInput value={horaExtra} onChange={setHoraExtra} />
-              <p className="text-xs text-muted">
-                Sugerido: {formatearMonto(((Number(jornal) / 8) * 1.5) || 0, 'ARS')}
-              </p>
+              {horaExtraDerivada != null && (
+                <p className="text-xs text-muted">
+                  Hora extra nueva: {formatearMonto(horaExtraDerivada, 'ARS')} (jornal / 8)
+                </p>
+              )}
             </div>
           </div>
           <div className="space-y-2">

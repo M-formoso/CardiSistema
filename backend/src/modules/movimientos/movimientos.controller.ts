@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
@@ -22,6 +22,45 @@ export class MovimientosController {
   @RequirePermission('movimientos', 'ver')
   findAll(@Query() filtros: FiltrosMovimientoDto) {
     return this.mov.findAll(filtros);
+  }
+
+  // B5/B6 (acta 2026-12-10) — papelera + solicitud de anulación.
+  // El orden importa: estos endpoints van antes de `GET /:id` para que
+  // "papelera" no caiga en el parámetro dinámico.
+
+  @Get('papelera')
+  @RequirePermission('movimientos', 'eliminar')
+  papelera() {
+    return this.mov.listarPapelera();
+  }
+
+  @Post('papelera/:id/restaurar')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('movimientos', 'eliminar')
+  restaurar(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.mov.restaurar(id, user.id);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('movimientos', 'eliminar')
+  eliminar(
+    @Param('id') id: string,
+    @Body() body: { motivo?: string },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.mov.eliminar(id, user.id, body?.motivo);
+  }
+
+  @Post(':id/solicitar-anulacion')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('movimientos', 'solicitar_anulacion')
+  solicitarAnulacion(
+    @Param('id') id: string,
+    @Body() body: { motivo: string },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.mov.solicitarAnulacion(id, user.id, body?.motivo ?? 'Sin motivo');
   }
 
   /**

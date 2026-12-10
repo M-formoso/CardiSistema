@@ -151,7 +151,13 @@ export type PagarResult = {
 
 export const liquidacionesService = {
   list: async (
-    params: { estado?: EstadoLiquidacion; obraId?: string; desde?: string; hasta?: string } = {},
+    params: {
+      estado?: EstadoLiquidacion;
+      obraId?: string;
+      beneficiarioId?: string;
+      desde?: string;
+      hasta?: string;
+    } = {},
   ) => (await apiClient.get<LiquidacionResumen[]>('/liquidaciones', { params })).data,
   get: async (id: string) =>
     (await apiClient.get<LiquidacionDetalle>(`/liquidaciones/${id}`)).data,

@@ -30,11 +30,11 @@ export const categoriasEmpleadosService = {
     (await apiClient.get<CategoriaEmpleado[]>('/categorias-empleados', { params })).data,
   get: async (id: string) =>
     (await apiClient.get<CategoriaEmpleadoDetalle>(`/categorias-empleados/${id}`)).data,
+  // El valor hora extra se deriva del jornal en el backend (jornal/8); no se envía.
   create: async (input: {
     codigo: string;
     nombre: string;
     jornal?: number;
-    valorHoraExtra?: number;
     orden?: number;
   }) => (await apiClient.post<CategoriaEmpleado>('/categorias-empleados', input)).data,
   update: async (
@@ -43,7 +43,7 @@ export const categoriasEmpleadosService = {
   ) => (await apiClient.patch<CategoriaEmpleado>(`/categorias-empleados/${id}`, input)).data,
   actualizarJornal: async (
     id: string,
-    input: { jornal: number; valorHoraExtra?: number; motivo?: string; propagarATodos?: boolean },
+    input: { jornal: number; motivo?: string; propagarATodos?: boolean },
   ) =>
     (
       await apiClient.put<{ empleadosAfectados: number; total: number }>(

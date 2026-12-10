@@ -54,23 +54,14 @@ export class CategoriasService {
   }
 
   async create(dto: CreateCategoriaDto, userId: string) {
-    // Chequeo previo para dar un error legible (el código es @unique). Si
-    // existe, devolvemos 400 con el nombre de la categoría existente.
-    const existente = await this.prisma.categoriaGasto.findUnique({
-      where: { codigo: dto.codigo },
-      select: { id: true, nombre: true, activo: true },
-    });
-    if (existente) {
-      throw new BadRequestException(
-        `Ya existe una categoría con código "${dto.codigo}" (${existente.nombre}${
-          existente.activo ? '' : ' — inactiva'
-        }). Usala o cambiá el código.`,
-      );
-    }
+    // D10 (acta 2026-12-10): si no viene código, lo deriva del nombre. Si ya
+    // existe, agrega sufijo numérico (FLETE, FLETE_2, FLETE_3…). Al cliente
+    // no se le pide ni se le muestra en el form.
+    const codigo = dto.codigo ?? (await this.generarCodigoDesdeNombre(dto.nombre));
 
     try {
       const creada = await this.prisma.categoriaGasto.create({
-        data: { ...dto, createdById: userId, updatedById: userId },
+        data: { ...dto, codigo, createdById: userId, updatedById: userId },
       });
       void this.audit.registrar({
         usuarioId: userId,
@@ -81,13 +72,41 @@ export class CategoriasService {
       });
       return creada;
     } catch (e) {
-      // Fallback para race condition: dos creaciones simultáneas del mismo código.
+      // Si el caller mandó código y chocó, devolver mensaje legible.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         throw new BadRequestException(
-          `Ya existe una categoría con código "${dto.codigo}"`,
+          `Ya existe una categoría con código "${codigo}". Elegí otro nombre o pedí reactivar la existente.`,
         );
       }
       throw e;
+    }
+  }
+
+  /**
+   * Convierte un nombre en un código único: mayúsculas, solo [A-Z0-9_],
+   * truncado a 50 chars. Si ya existe, agrega sufijo numérico (_2, _3…).
+   */
+  private async generarCodigoDesdeNombre(nombre: string): Promise<string> {
+    const base = nombre
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '') // saca acentos
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_') // todo lo no-alfanumérico → _
+      .replace(/^_+|_+$/g, '') // trim de _ al borde
+      .slice(0, 50) || 'CAT';
+
+    // Buscar el próximo sufijo libre.
+    let candidato = base;
+    let n = 1;
+    while (true) {
+      const existe = await this.prisma.categoriaGasto.findUnique({
+        where: { codigo: candidato },
+        select: { id: true },
+      });
+      if (!existe) return candidato;
+      n++;
+      const sufijo = `_${n}`;
+      candidato = `${base.slice(0, 50 - sufijo.length)}${sufijo}`;
     }
   }
 

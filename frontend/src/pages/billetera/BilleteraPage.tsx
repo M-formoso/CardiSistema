@@ -20,7 +20,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
-import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cajasService } from '@/services/cajasService';
 import { obrasService } from '@/services/obrasService';
@@ -370,26 +369,6 @@ export function BilleteraPage() {
                 </TableHead>
                 <TableHead>
                   <div className="flex items-center gap-1">
-                    Tipo
-                    <ColumnFilter
-                      activo={!!tipo}
-                      title="Filtrar por tipo"
-                      onClear={() => setTipo('')}
-                    >
-                      <Select
-                        value={tipo}
-                        onChange={(e) => setTipo(e.target.value as TipoMovimiento | '')}
-                        className="h-8 w-full text-xs"
-                      >
-                        <option value="">Todos los tipos</option>
-                        <option value="INGRESO">Ingresos</option>
-                        <option value="EGRESO">Egresos</option>
-                      </Select>
-                    </ColumnFilter>
-                  </div>
-                </TableHead>
-                <TableHead>
-                  <div className="flex items-center gap-1">
                     Caja
                     <ColumnFilter
                       activo={!!cajaId}
@@ -406,27 +385,51 @@ export function BilleteraPage() {
                     </ColumnFilter>
                   </div>
                 </TableHead>
-                <TableHead>
-                  <div className="flex items-center gap-1">
+                <TableHead className="text-right pr-3">
+                  <div className="flex items-center gap-1 justify-end">
                     Monto
                     <ColumnFilter
-                      activo={moneda !== 'TODAS'}
-                      title="Filtrar por moneda"
-                      onClear={() => setMoneda('TODAS')}
+                      activo={moneda !== 'TODAS' || !!tipo}
+                      title="Filtrar monto"
+                      onClear={() => {
+                        setMoneda('TODAS');
+                        setTipo('');
+                      }}
+                      align="right"
                     >
-                      <Select
-                        value={moneda}
-                        onChange={(e) => setMoneda(e.target.value as MonedaFiltro)}
-                        className="h-8 w-full text-xs"
-                      >
-                        <option value="TODAS">Todas las monedas</option>
-                        <option value="ARS">ARS</option>
-                        <option value="USD">USD</option>
-                      </Select>
+                      <div className="space-y-2">
+                        <label className="block space-y-1">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                            Tipo
+                          </span>
+                          <Select
+                            value={tipo}
+                            onChange={(e) => setTipo(e.target.value as TipoMovimiento | '')}
+                            className="h-8 w-full text-xs"
+                          >
+                            <option value="">Todos</option>
+                            <option value="INGRESO">Ingresos</option>
+                            <option value="EGRESO">Egresos</option>
+                          </Select>
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                            Moneda
+                          </span>
+                          <Select
+                            value={moneda}
+                            onChange={(e) => setMoneda(e.target.value as MonedaFiltro)}
+                            className="h-8 w-full text-xs"
+                          >
+                            <option value="TODAS">Todas</option>
+                            <option value="ARS">ARS</option>
+                            <option value="USD">USD</option>
+                          </Select>
+                        </label>
+                      </div>
                     </ColumnFilter>
                   </div>
                 </TableHead>
-                <TableHead>Equiv.</TableHead>
                 <TableHead>
                   <div className="flex items-center gap-1">
                     Obra(s)
@@ -491,7 +494,7 @@ export function BilleteraPage() {
             <TableBody>
               {loadingMovs && (
                 <TableRow>
-                  <TableCell colSpan={10} className="text-center text-muted py-8">
+                  <TableCell colSpan={8} className="text-center text-muted py-8">
                     <Loader2 className="inline h-4 w-4 animate-spin mr-2" />
                     Cargando…
                   </TableCell>
@@ -499,7 +502,7 @@ export function BilleteraPage() {
               )}
               {!loadingMovs && listado?.data.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={10} className="text-center text-muted py-8">
+                  <TableCell colSpan={8} className="text-center text-muted py-8">
                     Sin movimientos en el período. Ampliá las fechas o cargá el primero arriba.
                   </TableCell>
                 </TableRow>
@@ -942,21 +945,17 @@ function MovimientoRow({
           <span>{formatearFecha(m.fecha)}</span>
         </div>
       </TableCell>
-      <TableCell>
-        <Badge
-          variant={
-            m.tipo === 'INGRESO' ? 'success' : m.tipo === 'EGRESO' ? 'danger' : 'muted'
-          }
-        >
-          {m.tipo}
-        </Badge>
-      </TableCell>
       <TableCell className="text-xs">{m.caja?.nombre}</TableCell>
-      <TableCell className="num font-medium">{formatearMonto(m.monto, m.moneda)}</TableCell>
-      <TableCell className="num text-xs text-muted">
-        {m.moneda === 'ARS'
-          ? formatearMonto(m.montoUsd, 'USD')
-          : formatearMonto(m.montoArs, 'ARS')}
+      <TableCell
+        className={`num font-medium text-right pr-3 whitespace-nowrap tabular-nums ${
+          m.tipo === 'INGRESO'
+            ? 'text-success'
+            : m.tipo === 'EGRESO'
+              ? 'text-danger'
+              : ''
+        }`}
+      >
+        {formatearMonto(m.monto, m.moneda)}
       </TableCell>
       <TableCell className="text-xs max-w-[180px]">
         {obras ? (

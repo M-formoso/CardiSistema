@@ -58,7 +58,10 @@ export class MovimientosService {
   // ================= LISTADOS =================
 
   async findAll(filtros: FiltrosMovimientoDto) {
-    const where: Prisma.MovimientoWhereInput = {};
+    const where: Prisma.MovimientoWhereInput = {
+      // B5/B6: la papelera no se muestra en el listado normal.
+      deletedAt: null,
+    };
     if (filtros.cajaId) where.cajaId = filtros.cajaId;
     if (filtros.tipo) where.tipo = filtros.tipo as TipoMovimiento;
     if (filtros.beneficiarioId) where.beneficiarioId = filtros.beneficiarioId;
@@ -703,6 +706,125 @@ export class MovimientosService {
       observacion: dto.motivo,
     });
     return { original: actualizado, reversa };
+  }
+
+  // ================= PAPELERA (B5/B6 — acta 2026-12-10) =================
+
+  /**
+   * Soft-delete de un movimiento (y de su reversa si existe). El movimiento
+   * desaparece del listado y del cálculo de saldo. ADMIN only.
+   */
+  async eliminar(id: string, userId: string, motivo?: string) {
+    const original = await this.prisma.movimiento.findUnique({
+      where: { id },
+      include: { reversas: true },
+    });
+    if (!original) throw new NotFoundException('Movimiento no encontrado');
+    if (original.deletedAt) {
+      throw new BadRequestException('El movimiento ya está en la papelera');
+    }
+
+    const ids = [original.id, ...original.reversas.map((r) => r.id)];
+    if (original.movimientoOriginalId) {
+      // Si este movimiento era la REVERSA, eliminar también el original.
+      ids.push(original.movimientoOriginalId);
+    }
+
+    await this.prisma.movimiento.updateMany({
+      where: { id: { in: ids } },
+      data: {
+        deletedAt: new Date(),
+        deletedById: userId,
+        deletedReason: motivo ?? null,
+      },
+    });
+
+    void this.audit.registrar({
+      usuarioId: userId,
+      accion: 'ELIMINAR',
+      entidad: 'Movimiento',
+      entidadId: id,
+      observacion: motivo,
+    });
+
+    return { eliminados: ids.length };
+  }
+
+  /**
+   * CARGA marca el movimiento con una solicitud de anulación; ADMIN la
+   * revisa y aprueba (= llama a eliminar()).
+   */
+  async solicitarAnulacion(id: string, userId: string, motivo: string) {
+    const mov = await this.prisma.movimiento.findUnique({
+      where: { id },
+      select: { id: true, deletedAt: true, anulacionSolicitadaAt: true },
+    });
+    if (!mov) throw new NotFoundException('Movimiento no encontrado');
+    if (mov.deletedAt) {
+      throw new BadRequestException('El movimiento ya está en la papelera');
+    }
+    if (mov.anulacionSolicitadaAt) {
+      throw new BadRequestException('Ya hay una solicitud de anulación pendiente');
+    }
+    const actualizado = await this.prisma.movimiento.update({
+      where: { id },
+      data: {
+        anulacionSolicitadaAt: new Date(),
+        anulacionSolicitadaPorId: userId,
+        anulacionSolicitadaMotivo: motivo,
+      },
+    });
+    void this.audit.registrar({
+      usuarioId: userId,
+      accion: 'ACTUALIZAR',
+      entidad: 'Movimiento',
+      entidadId: id,
+      observacion: `Solicitud de anulación: ${motivo}`,
+    });
+    return actualizado;
+  }
+
+  /** Lista los movimientos en la papelera (deletedAt no nulo). */
+  async listarPapelera() {
+    return this.prisma.movimiento.findMany({
+      where: { deletedAt: { not: null } },
+      orderBy: { deletedAt: 'desc' },
+      include: {
+        caja: { select: { id: true, nombre: true, moneda: true } },
+        beneficiario: { select: { id: true, nombre: true } },
+        categoria: { select: { id: true, nombre: true } },
+        deletedBy: { select: { id: true, nombre: true, username: true } },
+      },
+      take: 200,
+    });
+  }
+
+  /** Restaurar un movimiento desde la papelera. */
+  async restaurar(id: string, userId: string) {
+    const mov = await this.prisma.movimiento.findUnique({ where: { id } });
+    if (!mov) throw new NotFoundException('Movimiento no encontrado');
+    if (!mov.deletedAt) {
+      throw new BadRequestException('El movimiento no está en la papelera');
+    }
+    const actualizado = await this.prisma.movimiento.update({
+      where: { id },
+      data: {
+        deletedAt: null,
+        deletedById: null,
+        deletedReason: null,
+        anulacionSolicitadaAt: null,
+        anulacionSolicitadaPorId: null,
+        anulacionSolicitadaMotivo: null,
+      },
+    });
+    void this.audit.registrar({
+      usuarioId: userId,
+      accion: 'ACTUALIZAR',
+      entidad: 'Movimiento',
+      entidadId: id,
+      observacion: 'Restaurado desde papelera',
+    });
+    return actualizado;
   }
 
   // ================= EDICIÓN =================

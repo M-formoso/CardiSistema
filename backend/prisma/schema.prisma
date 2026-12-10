@@ -59,11 +59,14 @@ enum TipoBeneficiario {
 /// Clasifica una CategoriaGasto para filtrar en el flujo del egreso.
 /// Reunión Dani 18/11: elegimos tipo primero (Servicio / Proveedor / etc.)
 /// y luego solo aparecen las categorías de ese tipo.
+/// D11 (acta 2026-12-10): EMPLEADO se renombra a MANO_DE_OBRA.
+/// Separar PROVEEDOR_MATERIALES vs PROVEEDOR_SERVICIOS queda pendiente para
+/// la próxima iteración (requiere que Dani marque la planilla primero).
 enum TipoCategoria {
   INGRESO
   SERVICIO
   PROVEEDOR
-  EMPLEADO
+  MANO_DE_OBRA
   GENERAL
 }
 
@@ -232,6 +235,7 @@ enum AuditAccion {
   CREAR
   ACTUALIZAR
   ANULAR
+  ELIMINAR
   REVERTIR
   EXPORTAR
   LOGIN
@@ -272,6 +276,8 @@ model Usuario {
   movimientosCreados          Movimiento[]              @relation("MovCreadoPor")
   movimientosActualizados     Movimiento[]              @relation("MovActualizadoPor")
   movimientosAnulados         Movimiento[]              @relation("MovAnuladoPor")
+  movimientosEliminados       Movimiento[]              @relation("MovEliminadoPor")
+  movimientosAnulacionSolicitada Movimiento[]           @relation("MovAnulacionSolicitadaPor")
   chequesCreados              Cheque[]                  @relation("ChequeCreadoPor")
   chequesActualizados         Cheque[]                  @relation("ChequeActualizadoPor")
   liquidacionesCreadas        LiquidacionSemanal[]      @relation("LiqCreadaPor")
@@ -947,6 +953,18 @@ model Movimiento {
   motivoAnulacion      String?
   movimientoOriginalId String? // apunta al original cuando este es la REVERSA
 
+  // B5/B6 (acta 2026-12-10): papelera y solicitud de anulación.
+  // Soft delete: `deletedAt` no nulo oculta el movimiento del listado y del
+  // cálculo de saldo (se mantiene en DB para auditoría y restauración).
+  deletedAt     DateTime?
+  deletedById   String?
+  deletedReason String?
+  // Solicitud de anulación de un usuario sin permiso para eliminar directo
+  // (rol CARGA). ADMIN aprueba y el flag queda informativo.
+  anulacionSolicitadaAt     DateTime?
+  anulacionSolicitadaPorId  String?
+  anulacionSolicitadaMotivo String?
+
   // Para la migración 2026: fila de origen en las planillas
   migracionFilaId String?
 
@@ -975,6 +993,8 @@ model Movimiento {
   createdBy   Usuario? @relation("MovCreadoPor", fields: [createdById], references: [id])
   updatedBy   Usuario? @relation("MovActualizadoPor", fields: [updatedById], references: [id])
   anuladoPor  Usuario? @relation("MovAnuladoPor", fields: [anuladoPorId], references: [id])
+  deletedBy   Usuario? @relation("MovEliminadoPor", fields: [deletedById], references: [id])
+  anulacionSolicitadaPor Usuario? @relation("MovAnulacionSolicitadaPor", fields: [anulacionSolicitadaPorId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -987,6 +1007,7 @@ model Movimiento {
   @@index([categoriaId])
   @@index([grupoId])
   @@index([origen, origenId])
+  @@index([deletedAt])
 }
 
 /// Un movimiento puede imputarse a 1..N obras.

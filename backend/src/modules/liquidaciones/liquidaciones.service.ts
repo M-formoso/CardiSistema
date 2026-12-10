@@ -87,12 +87,17 @@ export class LiquidacionesService {
     const where: Prisma.LiquidacionSemanalWhereInput = {};
     if (filtros.estado) where.estado = filtros.estado;
     if (filtros.obraId) where.obraId = filtros.obraId;
+    if (filtros.beneficiarioId) {
+      where.items = { some: { beneficiarioId: filtros.beneficiarioId } };
+    }
     if (filtros.desde || filtros.hasta) {
       where.semanaInicio = { gte: filtros.desde, lte: filtros.hasta };
     }
     return this.prisma.liquidacionSemanal.findMany({
       where,
-      orderBy: { semanaInicio: 'desc' },
+      // C7 (acta 2026-12-10): la última creada arriba. Dentro de la misma
+      // semana (ej. varias certs de obras distintas), desempata por recencia.
+      orderBy: [{ semanaInicio: 'desc' }, { createdAt: 'desc' }],
       include: {
         obra: { select: { id: true, nombre: true } },
         _count: { select: { items: true, pagos: true } },
@@ -171,8 +176,10 @@ export class LiquidacionesService {
       select: { id: true, estado: true },
     });
     if (!liq) throw new NotFoundException('Liquidación no encontrada');
-    if (liq.estado !== EstadoLiquidacion.BORRADOR) {
-      throw new BadRequestException('Solo se pueden editar liquidaciones en BORRADOR');
+    // A4 (acta 2026-12-10): se puede editar en BORRADOR y también post-pago
+    // (APROBADA, PAGADA_PARCIAL, PAGADA). CERRADA sigue bloqueada.
+    if (liq.estado === EstadoLiquidacion.CERRADA) {
+      throw new BadRequestException('No se pueden editar liquidaciones CERRADAS');
     }
 
     // Validación básica de conceptos
@@ -347,8 +354,9 @@ export class LiquidacionesService {
       include: { liquidacion: true },
     });
     if (!item) throw new NotFoundException('Item no encontrado');
-    if (item.liquidacion.estado !== EstadoLiquidacion.BORRADOR) {
-      throw new BadRequestException('Solo se pueden eliminar items de liquidaciones en BORRADOR');
+    // A4: eliminar items permitido en todos los estados salvo CERRADA.
+    if (item.liquidacion.estado === EstadoLiquidacion.CERRADA) {
+      throw new BadRequestException('No se pueden eliminar items de liquidaciones CERRADAS');
     }
     return this.prisma.$transaction(async (tx) => {
       await this.revertirEfectosDeConceptos(tx, itemId);
@@ -588,6 +596,28 @@ export class LiquidacionesService {
           'El monto del concepto siempre se envía positivo; el signo lo pone el sistema según el tipo',
         );
       }
+      // A3 (acta 2026-12-10): un JORNAL con días cargados y jornal $0 es un
+      // error del operador (olvido de poner el valor). Se bloquea para que
+      // no vuelva a pasar lo de Gallardo Pablo — 5 días en 0 que recién se
+      // descubrieron al separar la plata.
+      if (
+        c.tipo === TipoConceptoLiquidacion.JORNAL &&
+        (c.cantidad ?? 0) > 0 &&
+        (!c.valorUnitario || c.valorUnitario <= 0)
+      ) {
+        throw new BadRequestException(
+          'Hay días cargados con jornal en $0. Poné el jornal del empleado antes de guardar.',
+        );
+      }
+      if (
+        c.tipo === TipoConceptoLiquidacion.HORAS_EXTRA &&
+        (c.cantidad ?? 0) > 0 &&
+        (!c.valorUnitario || c.valorUnitario <= 0)
+      ) {
+        throw new BadRequestException(
+          'Hay horas extra cargadas con valor $0. Poné el valor de la hora extra antes de guardar.',
+        );
+      }
     }
   }
 
@@ -731,6 +761,10 @@ export class LiquidacionesService {
     liquidacionId: string,
     userId: string,
   ) {
+    const liqPrev = await tx.liquidacionSemanal.findUniqueOrThrow({
+      where: { id: liquidacionId },
+      select: { estado: true },
+    });
     const items = await tx.liquidacionItem.findMany({
       where: { liquidacionId },
       include: { conceptos: true },
@@ -747,13 +781,48 @@ export class LiquidacionesService {
         if (signo === -1) totalDescuentos = totalDescuentos.plus(new Prisma.Decimal(c.monto).abs());
       }
     }
-    const totalPagado = items
-      .filter((i) => i.pagado)
-      .reduce((acc, i) => acc.plus(i.aPagar), new Prisma.Decimal(0));
+    const pagos = await tx.liquidacionPago.findMany({
+      where: { liquidacionId },
+      select: { monto: true },
+    });
+    const totalPagado = pagos.reduce(
+      (acc, p) => acc.plus(p.monto),
+      new Prisma.Decimal(0),
+    );
+
+    // A4 (acta 2026-12-10): recalcular estado post-edición.
+    // - Si se editó post-pago y el nuevo total es mayor que lo pagado → PAGADA_PARCIAL.
+    // - Si el pagado ya alcanza o supera el nuevo total → PAGADA.
+    // - Si baja por debajo de lo pagado: queda "sobrepagado" (totalPagado > totalAPagar).
+    //   TODO: modelar esto como saldo a favor del empleado (AdelantoEmpleado
+    //   automático que se aplique en la próxima certificación). Hoy se muestra
+    //   el sobrepago como información y Dani decide qué hacer.
+    let nuevoEstado = liqPrev.estado;
+    const puedeAjustarse: EstadoLiquidacion[] = [
+      EstadoLiquidacion.APROBADA,
+      EstadoLiquidacion.PAGADA_PARCIAL,
+      EstadoLiquidacion.PAGADA,
+    ];
+    if (puedeAjustarse.includes(liqPrev.estado)) {
+      if (totalPagado.gte(totalAPagar) && totalAPagar.gt(0)) {
+        nuevoEstado = EstadoLiquidacion.PAGADA;
+      } else if (totalPagado.gt(0) && totalPagado.lt(totalAPagar)) {
+        nuevoEstado = EstadoLiquidacion.PAGADA_PARCIAL;
+      } else if (totalPagado.isZero()) {
+        nuevoEstado = EstadoLiquidacion.APROBADA;
+      }
+    }
 
     await tx.liquidacionSemanal.update({
       where: { id: liquidacionId },
-      data: { totalBruto, totalDescuentos, totalAPagar, totalPagado, updatedById: userId },
+      data: {
+        totalBruto,
+        totalDescuentos,
+        totalAPagar,
+        totalPagado,
+        estado: nuevoEstado,
+        updatedById: userId,
+      },
     });
   }
 }

@@ -8,6 +8,16 @@ import type {
   FiltrosCategoriaEmpleadoDto,
   UpdateCategoriaEmpleadoDto,
 } from './dto/categorias-empleados.dto';
+import { calcularValorHoraExtra } from '@cardi/shared';
+
+/**
+ * `valorHoraExtra` se deriva siempre del jornal (jornal/8, sin recargo).
+ * Cualquier override del DTO se ignora — ver A1 del acta 2026-12-10.
+ */
+function deriveHoraExtra(jornal: Prisma.Decimal | null): Prisma.Decimal | null {
+  const d = calcularValorHoraExtra(jornal ? jornal.toString() : null);
+  return d ? new Prisma.Decimal(d.toFixed(2)) : null;
+}
 
 /**
  * Categorías laborales (Oficial Capataz, Oficial, 1/2 Oficial, Ayudante, etc.).
@@ -47,12 +57,13 @@ export class CategoriasEmpleadosService {
 
   async create(dto: CreateCategoriaEmpleadoDto, userId: string) {
     try {
+      const jornal = dto.jornal != null ? new Prisma.Decimal(dto.jornal) : null;
       const creada = await this.prisma.categoriaEmpleado.create({
         data: {
           codigo: dto.codigo.trim().toUpperCase(),
           nombre: dto.nombre.trim(),
-          jornal: dto.jornal != null ? new Prisma.Decimal(dto.jornal) : null,
-          valorHoraExtra: dto.valorHoraExtra != null ? new Prisma.Decimal(dto.valorHoraExtra) : null,
+          jornal,
+          valorHoraExtra: deriveHoraExtra(jornal),
           orden: dto.orden ?? 0,
           activo: true,
           createdById: userId,
@@ -121,8 +132,8 @@ export class CategoriasEmpleadosService {
     if (!cat) throw new NotFoundException('Categoría no encontrada');
 
     const jornalNuevo = new Prisma.Decimal(dto.jornal.toFixed(2));
-    const horaExtraNueva =
-      dto.valorHoraExtra != null ? new Prisma.Decimal(dto.valorHoraExtra.toFixed(2)) : null;
+    // Hora extra = jornal/8 (derivado, se recalcula aunque no cambie el DTO).
+    const horaExtraNueva = deriveHoraExtra(jornalNuevo);
     const vigenteDesde = dto.vigenteDesde ?? new Date();
 
     const jornalAnteriorCat = cat.jornal ? new Prisma.Decimal(cat.jornal) : null;
@@ -147,7 +158,7 @@ export class CategoriasEmpleadosService {
         where: { id },
         data: {
           jornal: jornalNuevo,
-          valorHoraExtra: horaExtraNueva ?? undefined,
+          valorHoraExtra: horaExtraNueva,
           updatedById: userId,
         },
       });
@@ -171,7 +182,7 @@ export class CategoriasEmpleadosService {
           where: { id: legajo.id },
           data: {
             jornal: jornalNuevo,
-            valorHoraExtra: horaExtraNueva ?? undefined,
+            valorHoraExtra: horaExtraNueva,
           },
         });
         await tx.empleadoJornalHistorico.create({

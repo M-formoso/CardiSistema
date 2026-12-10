@@ -73,6 +73,8 @@ export class PagarLiquidacionDto extends createZodDto(PagarLiquidacionSchema) {}
 export const FiltrosLiquidacionSchema = z.object({
   estado: z.nativeEnum(EstadoLiquidacion).optional(),
   obraId: z.string().uuid().optional(),
+  // C8 (acta 2026-12-10): "todas las de Leo". Matchea por item.beneficiarioId.
+  beneficiarioId: z.string().uuid().optional(),
   desde: z.coerce.date().optional(),
   hasta: z.coerce.date().optional(),
 });

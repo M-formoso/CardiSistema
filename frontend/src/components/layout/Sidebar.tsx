@@ -16,6 +16,7 @@ import {
   X,
   ChevronsLeft,
   ChevronsRight,
+  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,7 @@ const NAV = [
 const ADMIN_NAV = [
   { to: '/configuracion', label: 'Configuración', icon: Settings2 },
   { to: '/usuarios', label: 'Usuarios', icon: UsersRound },
+  { to: '/papelera', label: 'Papelera', icon: Trash2 },
 ];
 
 type Props = {

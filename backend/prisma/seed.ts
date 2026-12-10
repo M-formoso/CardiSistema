@@ -107,7 +107,7 @@ const CATEGORIAS_EMPLEADO = [
 // el egreso según Servicio/Proveedor/General/etc.) y un flag
 // vinculadaVehiculo (solo SERVICIO) para habilitar la nómina de vehículos.
 const CATEGORIAS = [
-  { codigo: 'JORN', nombre: 'Jornales', orden: 10, tipo: 'EMPLEADO' as const, vinculadaVehiculo: false },
+  { codigo: 'JORN', nombre: 'Jornales', orden: 10, tipo: 'MANO_DE_OBRA' as const, vinculadaVehiculo: false },
   { codigo: 'CONTR', nombre: 'Contratistas', orden: 20, tipo: 'PROVEEDOR' as const, vinculadaVehiculo: false },
   { codigo: 'MAT', nombre: 'Materiales', orden: 30, tipo: 'PROVEEDOR' as const, vinculadaVehiculo: false },
   { codigo: 'FLETE', nombre: 'Fletes', orden: 40, tipo: 'PROVEEDOR' as const, vinculadaVehiculo: false },
@@ -116,7 +116,7 @@ const CATEGORIAS = [
   { codigo: 'IMP', nombre: 'Impuestos', orden: 70, tipo: 'SERVICIO' as const, vinculadaVehiculo: false },
   { codigo: 'SERV', nombre: 'Servicios', orden: 80, tipo: 'SERVICIO' as const, vinculadaVehiculo: false },
   { codigo: 'GRAL', nombre: 'Gastos generales', orden: 90, tipo: 'GENERAL' as const, vinculadaVehiculo: false },
-  { codigo: 'PREST_EMP', nombre: 'Préstamos a empleados', orden: 95, tipo: 'EMPLEADO' as const, vinculadaVehiculo: false },
+  { codigo: 'PREST_EMP', nombre: 'Préstamos a empleados', orden: 95, tipo: 'MANO_DE_OBRA' as const, vinculadaVehiculo: false },
   { codigo: 'PAGO_PROV', nombre: 'Pago a proveedor', orden: 98, tipo: 'PROVEEDOR' as const, vinculadaVehiculo: false },
   { codigo: 'RET', nombre: 'Retiros', orden: 100, tipo: 'GENERAL' as const, vinculadaVehiculo: false },
   // Categorías mencionadas por Dani (Rentas automotor, patentes, seguros,
@@ -258,7 +258,8 @@ async function seedEmpresas() {
 
 async function seedCategoriasEmpleado() {
   for (const cat of CATEGORIAS_EMPLEADO) {
-    const horaExtra = Math.round((cat.jornal / 8) * 1.5);
+    // Hora extra = jornal/8 (sin recargo).
+    const horaExtra = Math.round(cat.jornal / 8);
     await prisma.categoriaEmpleado.upsert({
       where: { codigo: cat.codigo },
       create: {

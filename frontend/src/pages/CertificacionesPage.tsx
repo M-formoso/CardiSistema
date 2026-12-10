@@ -27,6 +27,7 @@ import { empleadosService, type Empleado } from '@/services/empleadosService';
 import { categoriasService } from '@/services/categoriasService';
 import { obrasService } from '@/services/obrasService';
 import { prestamosEmpleadosService } from '@/services/prestamosEmpleadosService';
+import { calcularSubtotalLiquidacionEmpleado } from '@cardi/shared';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
 import { usePagination } from '@/lib/usePagination';
 import { Pagination } from '@/components/ui/pagination';
@@ -58,18 +59,25 @@ export function CertificacionesPage() {
   const [open, setOpen] = useState(false);
   const [filtroObra, setFiltroObra] = useState('');
   const [filtroEstado, setFiltroEstado] = useState<EstadoLiquidacion | ''>('');
+  const [filtroBeneficiario, setFiltroBeneficiario] = useState('');
 
   const { data: obras = [] } = useQuery({
     queryKey: ['obras', { activo: true }],
     queryFn: () => obrasService.list({ activo: true }),
   });
+  // C8 (acta 2026-12-10): "todas las de Leo". Buscador por empleado/contratista.
+  const { data: empleadosFiltro = [] } = useQuery({
+    queryKey: ['empleados', { activo: true }],
+    queryFn: () => empleadosService.list({ activo: true }),
+  });
 
   const { data: listRaw = [], isLoading } = useQuery({
-    queryKey: ['certificaciones', { filtroObra, filtroEstado }],
+    queryKey: ['certificaciones', { filtroObra, filtroEstado, filtroBeneficiario }],
     queryFn: () =>
       liquidacionesService.list({
         obraId: filtroObra || undefined,
         estado: filtroEstado || undefined,
+        beneficiarioId: filtroBeneficiario || undefined,
       }),
   });
   const { paginados: list, total, page, pageSize, setPage, setPageSize } =
@@ -78,6 +86,10 @@ export function CertificacionesPage() {
   const obrasOpts = useMemo(
     () => obras.map((o) => ({ value: o.id, label: o.nombre })),
     [obras],
+  );
+  const beneficiariosOpts = useMemo(
+    () => empleadosFiltro.map((e) => ({ value: e.id, label: e.nombre })),
+    [empleadosFiltro],
   );
 
   return (
@@ -113,6 +125,13 @@ export function CertificacionesPage() {
           onChange={(v) => setFiltroEstado(v as EstadoLiquidacion | '')}
           allLabel="Todos los estados"
           placeholder="Todos los estados"
+        />
+        <Combobox
+          options={beneficiariosOpts}
+          value={filtroBeneficiario}
+          onChange={setFiltroBeneficiario}
+          allLabel="Todas las personas"
+          placeholder="Buscar por persona…"
         />
       </div>
 
@@ -368,35 +387,31 @@ function NuevaCertificacionWizard({
     return map;
   }, [seleccionados, prestamosQueries]);
 
+  // Subtotal por empleado. Se usa en la vista previa del detalle (línea
+  // por línea) y en el total general — así no pueden volver a diferir.
+  // Ver A2 del acta 2026-12-10.
+  const subtotalDe = (e: EmpleadoCargado) =>
+    calcularSubtotalLiquidacionEmpleado({
+      dias: e.dias || '0',
+      jornal: e.jornal,
+      horasExtras: e.horasExtras || '0',
+      valorHoraExtra: e.valorHoraExtra,
+      porTanto: e.lineasPorTanto.map((l) => ({ monto: l.monto || '0' })),
+      viaticos: e.viaticos.map((l) => ({ monto: l.monto || '0' })),
+      bonos: e.bonos.map((l) => ({ monto: l.monto || '0' })),
+      boletos: e.boletos.map((l) => ({
+        cantidad: l.cantidad || '0',
+        valorUnitario: l.valorUnitario || '0',
+      })),
+      prestamoEntregado: e.prestamoNuevo?.monto ?? '0',
+      aplicacionesPrestamo: Object.values(e.aplicacionesPrestamo).map((v) => ({
+        monto: v || '0',
+      })),
+    }).toNumber();
+
   const total = useMemo(
-    () =>
-      seleccionados.reduce((acc, e) => {
-        const d = Number(e.dias) || 0;
-        const h = Number(e.horasExtras) || 0;
-        const porTanto = e.lineasPorTanto.reduce((s, l) => s + (Number(l.monto) || 0), 0);
-        const viat = e.viaticos.reduce((s, l) => s + (Number(l.monto) || 0), 0);
-        const bono = e.bonos.reduce((s, l) => s + (Number(l.monto) || 0), 0);
-        const bolet = e.boletos.reduce(
-          (s, l) => s + (Number(l.cantidad) || 0) * (Number(l.valorUnitario) || 0),
-          0,
-        );
-        const prestEntregado = Number(e.prestamoNuevo?.monto) || 0;
-        const prestAplicado = Object.values(e.aplicacionesPrestamo).reduce(
-          (s, v) => s + (Number(v) || 0),
-          0,
-        );
-        return (
-          acc +
-          d * e.jornal +
-          h * e.valorHoraExtra +
-          porTanto +
-          viat +
-          bono +
-          bolet +
-          prestEntregado -
-          prestAplicado
-        );
-      }, 0),
+    () => seleccionados.reduce((acc, e) => acc + subtotalDe(e), 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [seleccionados],
   );
 
@@ -487,6 +502,19 @@ function NuevaCertificacionWizard({
           if (m > 0 && cu <= 0) {
             throw new Error(`Préstamo de ${s.nombre}: cargá la cantidad de cuotas`);
           }
+        }
+        // A3 (acta 2026-12-10): bloquear días con jornal $0 — caso Gallardo Pablo.
+        const dias = Number(s.dias) || 0;
+        if (dias > 0 && (!s.jornal || s.jornal <= 0)) {
+          throw new Error(
+            `${s.nombre}: tiene ${dias} día${dias === 1 ? '' : 's'} cargado${dias === 1 ? '' : 's'} pero el jornal es $0. Configurá el jornal del empleado antes de certificar.`,
+          );
+        }
+        const hs = Number(s.horasExtras) || 0;
+        if (hs > 0 && (!s.valorHoraExtra || s.valorHoraExtra <= 0)) {
+          throw new Error(
+            `${s.nombre}: tiene ${hs} hora${hs === 1 ? '' : 's'} extra pero el valor de la hora extra es $0. Configurá el jornal del empleado antes de certificar.`,
+          );
         }
       }
 
@@ -780,13 +808,9 @@ function NuevaCertificacionWizard({
               <h3 className="text-sm font-semibold">3. Detalle por persona</h3>
               <div className="space-y-2">
                 {seleccionados.map((s) => {
-                  const d = Number(s.dias) || 0;
-                  const h = Number(s.horasExtras) || 0;
-                  const porTanto = s.lineasPorTanto.reduce(
-                    (acc, l) => acc + (Number(l.monto) || 0),
-                    0,
-                  );
-                  const sub = d * s.jornal + h * s.valorHoraExtra + porTanto;
+                  // Subtotal calculado con la MISMA función que el total general,
+                  // para que la vista previa y el recibo nunca difieran (A2).
+                  const sub = subtotalDe(s);
                   return (
                     <div
                       key={s.empleadoId}
@@ -1389,14 +1413,13 @@ function NuevaCategoriaInline({
   onClose: () => void;
   onCreada: (cat: { id: string; nombre: string }) => void;
 }) {
-  const [codigo, setCodigo] = useState('');
   const [nombre, setNombre] = useState('');
   const m = useMutation({
+    // D10: el código lo deriva el backend desde el nombre.
     mutationFn: () =>
       categoriasService.create({
-        codigo: codigo.trim().toUpperCase() || nombre.trim().toUpperCase().replace(/[^A-Z0-9]/g, '_').slice(0, 20),
         nombre: nombre.trim(),
-        tipo: 'EMPLEADO',
+        tipo: 'MANO_DE_OBRA',
       }),
     onSuccess: (c) => {
       toast.success('Categoría creada');
@@ -1428,16 +1451,6 @@ function NuevaCategoriaInline({
           <div className="space-y-1.5">
             <Label>Nombre *</Label>
             <Input value={nombre} onChange={(e) => setNombre(e.target.value)} required autoFocus />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Código (opcional)</Label>
-            <Input
-              value={codigo}
-              onChange={(e) =>
-                setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))
-              }
-              placeholder="Se genera automático si lo dejás vacío"
-            />
           </div>
           <DialogFooter>
             <Button variant="outline" type="button" onClick={onClose}>

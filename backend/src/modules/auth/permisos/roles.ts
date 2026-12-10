@@ -24,6 +24,8 @@ export const PERMISOS_POR_ROL: Record<RolUsuario, Set<string>> = {
     // Billetera
     'cotizaciones:ver',
     'movimientos:ver', 'movimientos:crear',
+    // B5 (acta 2026-12-10): CARGA puede pedir una anulación; ADMIN la aprueba.
+    'movimientos:solicitar_anulacion',
     'cheques:ver', 'cheques:crear', 'cheques:cambiar_estado',
 
     // Personas y compromisos

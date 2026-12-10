@@ -1,6 +1,11 @@
 import { apiClient } from '@/lib/apiClient';
 
-export type TipoCategoria = 'INGRESO' | 'SERVICIO' | 'PROVEEDOR' | 'EMPLEADO' | 'GENERAL';
+export type TipoCategoria =
+  | 'INGRESO'
+  | 'SERVICIO'
+  | 'PROVEEDOR'
+  | 'MANO_DE_OBRA'
+  | 'GENERAL';
 
 export type Categoria = {
   id: string;
@@ -24,7 +29,9 @@ export type CategoriasFiltros = {
 };
 
 export type CategoriaCreateInput = {
-  codigo: string;
+  // D10: el código lo genera el backend desde el nombre; se deja opcional
+  // para los pocos lugares que lo pasan explícito (ej. subcategorías).
+  codigo?: string;
   nombre: string;
   orden?: number;
   tipo?: TipoCategoria;

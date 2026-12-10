@@ -408,6 +408,7 @@ export class RecibosService {
   async ensureLiquidacionPdf(
     liquidacionId: string,
   ): Promise<{ absolutePath: string; relativePath: string }> {
+    await this.validarLiquidacionImprimible(liquidacionId);
     const uploadsDir = this.config.get<string>('UPLOADS_DIR') ?? './uploads';
     const dir = path.resolve(uploadsDir, 'recibos');
     fs.mkdirSync(dir, { recursive: true });
@@ -417,6 +418,41 @@ export class RecibosService {
     // Para liquidaciones regeneramos siempre (el contenido puede cambiar antes de pagar).
     await this.renderLiquidacionPdf(liquidacionId, absolutePath);
     return { absolutePath, relativePath: `recibos/${filename}` };
+  }
+
+  /**
+   * A3 (acta 2026-12-10): bloquea el PDF si hay ítems con días cargados y
+   * jornal $0 (o horas extra con valor $0). Caso Gallardo Pablo.
+   */
+  private async validarLiquidacionImprimible(liquidacionId: string): Promise<void> {
+    const items = await this.prisma.liquidacionItem.findMany({
+      where: { liquidacionId },
+      select: {
+        nombreLibre: true,
+        conceptos: {
+          where: { tipo: { in: ['JORNAL', 'HORAS_EXTRA'] } },
+          select: { tipo: true, cantidad: true, valorUnitario: true },
+        },
+      },
+    });
+    const malos: string[] = [];
+    for (const it of items) {
+      for (const c of it.conceptos) {
+        const cant = c.cantidad ? Number(c.cantidad) : 0;
+        const val = c.valorUnitario ? Number(c.valorUnitario) : 0;
+        if (cant > 0 && val <= 0) {
+          malos.push(
+            `${it.nombreLibre} (${c.tipo === 'JORNAL' ? 'jornal' : 'valor hora extra'} en $0)`,
+          );
+          break;
+        }
+      }
+    }
+    if (malos.length > 0) {
+      throw new BadRequestException(
+        `No se puede imprimir: hay recibos con cantidad cargada y valor en $0 — ${malos.join(', ')}. Corregí el jornal antes de imprimir.`,
+      );
+    }
   }
 
   private formatDate(d: Date): string {

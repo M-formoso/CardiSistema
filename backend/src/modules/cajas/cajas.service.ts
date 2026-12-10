@@ -205,6 +205,8 @@ export class CajasService {
       where: {
         cajaId: id,
         estado: { in: [EstadoMovimiento.CONFIRMADO, EstadoMovimiento.REVERSA] },
+        // B5/B6: la papelera no afecta el saldo.
+        deletedAt: null,
       },
       select: { tipo: true, monto: true },
     });

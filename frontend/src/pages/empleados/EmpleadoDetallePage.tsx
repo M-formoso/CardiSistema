@@ -355,7 +355,6 @@ export function EmpleadoDetallePage() {
         <ActualizarJornalDialog
           empleadoId={emp.id}
           jornalActual={legajo?.jornal ?? null}
-          valorHoraExtraActual={legajo?.valorHoraExtra ?? null}
           onClose={() => setActualizarJornalOpen(false)}
           onSaved={() => {
             qc.invalidateQueries({ queryKey: ['empleado', id] });
@@ -423,22 +422,21 @@ function Dato({
 function ActualizarJornalDialog({
   empleadoId,
   jornalActual,
-  valorHoraExtraActual,
   onClose,
   onSaved,
 }: {
   empleadoId: string;
   jornalActual: string | null;
-  valorHoraExtraActual: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [jornal, setJornal] = useState(jornalActual ?? '');
-  const [horaExtra, setHoraExtra] = useState(valorHoraExtraActual ?? '');
   const [vigenteDesde, setVigenteDesde] = useState(() =>
     new Date().toISOString().slice(0, 10),
   );
   const [motivo, setMotivo] = useState('');
+  // Hora extra = jornal/8 (derivada; se recalcula sola al actualizar).
+  const horaExtraDerivada = jornal ? Number(jornal) / 8 : null;
 
   const { data: historial = [], refetch: refetchHistorial, isLoading: cargandoHistorial } =
     useQuery({
@@ -450,7 +448,6 @@ function ActualizarJornalDialog({
     mutationFn: () =>
       empleadosService.actualizarJornal(empleadoId, {
         jornal: Number(jornal),
-        valorHoraExtra: horaExtra ? Number(horaExtra) : undefined,
         vigenteDesde,
         motivo: motivo.trim() || undefined,
       }),
@@ -489,22 +486,22 @@ function ActualizarJornalDialog({
           className="space-y-4 border-b border-border pb-5"
         >
           <h3 className="text-sm font-semibold">Nueva actualización</h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label>Nuevo jornal *</Label>
               <MoneyInput value={jornal} onChange={setJornal} required />
-              {jornalActual && (
-                <p className="text-xs text-muted">
-                  Actual: {formatearMonto(jornalActual, 'ARS')}
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label>Valor hora extra</Label>
-              <MoneyInput value={horaExtra} onChange={setHoraExtra} />
-              <p className="text-xs text-muted">
-                Sugerido: {formatearMonto(((Number(jornal) / 8) * 1.5) || 0, 'ARS')}
-              </p>
+              <div className="flex flex-col gap-0.5">
+                {jornalActual && (
+                  <p className="text-xs text-muted">
+                    Actual: {formatearMonto(jornalActual, 'ARS')}
+                  </p>
+                )}
+                {horaExtraDerivada != null && (
+                  <p className="text-xs text-muted">
+                    Hora extra nueva: {formatearMonto(horaExtraDerivada, 'ARS')} (jornal / 8)
+                  </p>
+                )}
+              </div>
             </div>
             <div className="space-y-2">
               <Label>Vigente desde *</Label>

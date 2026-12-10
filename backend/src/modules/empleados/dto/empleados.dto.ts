@@ -16,10 +16,10 @@ export const CreateEmpleadoSchema = z.object({
   categoriaId: z.string().uuid().optional(),
   situacionFiscal: z.nativeEnum(SituacionFiscal).default(SituacionFiscal.NEGRO),
   fechaIngreso: z.coerce.date(),
-  // Si viene categoriaId pero no jornal/valorHoraExtra, se heredan de la categoría.
+  // Si viene categoriaId pero no jornal, se hereda de la categoría.
   // Si viene jornal explícito, prevalece sobre el de la categoría.
+  // El valor hora extra NO se acepta acá: se deriva siempre como jornal/8.
   jornal: z.coerce.number().min(0).optional(),
-  valorHoraExtra: z.coerce.number().min(0).optional(),
   obraActualId: z.string().uuid().optional(),
   contacto: z.string().max(200).optional(),
   observaciones: z.string().max(500).optional(),
@@ -43,10 +43,12 @@ export const UpdateEmpleadoSchema = z.object({
 });
 export class UpdateEmpleadoDto extends createZodDto(UpdateEmpleadoSchema) {}
 
-/** Cambio de jornal — genera entrada en EmpleadoJornalHistorico. */
+/**
+ * Cambio de jornal — genera entrada en EmpleadoJornalHistorico.
+ * El valor hora extra NO se recibe: se recalcula como jornal/8.
+ */
 export const ActualizarJornalSchema = z.object({
   jornal: z.coerce.number().min(0),
-  valorHoraExtra: z.coerce.number().min(0).optional(),
   vigenteDesde: z.coerce.date().optional(), // default: hoy
   motivo: z.string().max(200).optional(),
 });

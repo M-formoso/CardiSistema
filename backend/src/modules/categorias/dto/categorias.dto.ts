@@ -4,7 +4,14 @@ import { TipoCategoria } from '@prisma/client';
 import { zBoolQuery } from '../../../common/zod-helpers';
 
 export const CreateCategoriaSchema = z.object({
-  codigo: z.string().min(1).max(50).regex(/^[A-Z0-9_]+$/, 'Solo mayúsculas, dígitos y _'),
+  // D10 (acta 2026-12-10): el código ya no se pide al usuario; se deriva
+  // del nombre en el service. Se acepta opcional por backward-compat.
+  codigo: z
+    .string()
+    .min(1)
+    .max(50)
+    .regex(/^[A-Z0-9_]+$/, 'Solo mayúsculas, dígitos y _')
+    .optional(),
   nombre: z.string().min(1).max(200),
   orden: z.coerce.number().int().default(0),
   parentId: z.string().uuid().optional(),
