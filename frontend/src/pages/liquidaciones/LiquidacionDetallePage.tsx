@@ -142,9 +142,9 @@ export function LiquidacionDetallePage() {
             {saldo !== 0 && (
               <>
                 <span className="text-sm text-muted">·</span>
-                <span className={`text-sm ${saldo > 0 ? 'text-warning' : 'text-success'}`}>
-                  {saldo > 0 ? 'Saldo pendiente' : 'Pagado de más'}:{' '}
-                  <span className="font-medium num">{formatearMonto(Math.abs(saldo), 'ARS')}</span>
+                <span className={`text-sm font-medium ${saldo > 0 ? 'text-warning' : 'text-success'}`}>
+                  {saldo > 0 ? 'Saldo pendiente' : 'A favor'}:{' '}
+                  <span className="num">{formatearMonto(Math.abs(saldo), 'ARS')}</span>
                 </span>
               </>
             )}

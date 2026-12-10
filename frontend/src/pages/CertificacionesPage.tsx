@@ -194,8 +194,18 @@ export function CertificacionesPage() {
                   <TableCell className="num text-right">
                     {formatearMonto(l.totalPagado, 'ARS')}
                   </TableCell>
-                  <TableCell className={`num text-right ${saldo > 0 ? 'text-warning' : ''}`}>
-                    {formatearMonto(saldo, 'ARS')}
+                  <TableCell className="num text-right">
+                    {saldo > 0 ? (
+                      <span className="text-warning">
+                        Pendiente {formatearMonto(saldo, 'ARS')}
+                      </span>
+                    ) : saldo < 0 ? (
+                      <span className="text-success">
+                        A favor {formatearMonto(Math.abs(saldo), 'ARS')}
+                      </span>
+                    ) : (
+                      <span className="text-muted">{formatearMonto(0, 'ARS')}</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Link to={`/liquidaciones/${l.id}`}>
