@@ -45,14 +45,28 @@ export class UpdateEmpleadoDto extends createZodDto(UpdateEmpleadoSchema) {}
 
 /**
  * Cambio de jornal — genera entrada en EmpleadoJornalHistorico.
- * El valor hora extra NO se recibe: se recalcula como jornal/8.
+ * `valorHoraExtra` opcional: si viene, queda como override manual del
+ * empleado. Si no viene, se setea automáticamente como `jornal/8`.
  */
 export const ActualizarJornalSchema = z.object({
   jornal: z.coerce.number().min(0),
+  valorHoraExtra: z.coerce.number().min(0).optional(),
   vigenteDesde: z.coerce.date().optional(), // default: hoy
   motivo: z.string().max(200).optional(),
 });
 export class ActualizarJornalDto extends createZodDto(ActualizarJornalSchema) {}
+
+/**
+ * Setea sólo el valor hora extra sin tocar el jornal.
+ * - Si `valorHoraExtra` viene con un número → override manual.
+ * - Si viene `null` → vuelve al automático (jornal/8).
+ */
+export const ConfigurarHoraExtraSchema = z.object({
+  valorHoraExtra: z.coerce.number().min(0).nullable(),
+});
+export class ConfigurarHoraExtraDto extends createZodDto(
+  ConfigurarHoraExtraSchema,
+) {}
 
 export const FiltrosEmpleadoSchema = z.object({
   activo: zBoolQuery.optional(),

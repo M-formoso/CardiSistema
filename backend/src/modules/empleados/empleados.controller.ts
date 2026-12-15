@@ -18,6 +18,7 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { EmpleadosService } from './empleados.service';
 import {
   ActualizarJornalDto,
+  ConfigurarHoraExtraDto,
   CreateEmpleadoDto,
   FiltrosEmpleadoDto,
   UpdateEmpleadoDto,
@@ -114,6 +115,20 @@ export class EmpleadosController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.empleados.actualizarJornal(id, dto, user.id);
+  }
+
+  /**
+   * Setea valor hora extra manual o vuelve al automático (jornal/8).
+   * Body: `{ valorHoraExtra: number | null }`.
+   */
+  @Put(':id/hora-extra')
+  @RequirePermission('empleados', 'datos_sensibles')
+  configurarHoraExtra(
+    @Param('id') id: string,
+    @Body() dto: ConfigurarHoraExtraDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.empleados.configurarHoraExtra(id, dto.valorHoraExtra, user.id);
   }
 
   @Delete(':id')

@@ -103,9 +103,24 @@ export const empleadosService = {
     (await apiClient.get<EmpleadoJornalHistorico[]>(`/empleados/${id}/jornales`)).data,
   actualizarJornal: async (
     id: string,
-    input: { jornal: number; vigenteDesde?: string; motivo?: string },
+    input: {
+      jornal: number;
+      valorHoraExtra?: number;
+      vigenteDesde?: string;
+      motivo?: string;
+    },
   ) =>
     (await apiClient.put<EmpleadoJornalHistorico>(`/empleados/${id}/jornal`, input)).data,
+  /**
+   * Setea override manual de hora extra (ej. 1,5x) o lo vuelve al automático
+   * (jornal/8) mandando `valorHoraExtra: null`.
+   */
+  configurarHoraExtra: async (id: string, valorHoraExtra: number | null) =>
+    (
+      await apiClient.put<EmpleadoLegajoExtendido>(`/empleados/${id}/hora-extra`, {
+        valorHoraExtra,
+      })
+    ).data,
   liquidacionesDe: async (id: string) =>
     (
       await apiClient.get<

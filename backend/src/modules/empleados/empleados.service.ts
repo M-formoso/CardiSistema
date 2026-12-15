@@ -283,8 +283,25 @@ export class EmpleadosService {
     }
 
     const jornal = new Prisma.Decimal(dto.jornal.toFixed(2));
-    // Hora extra = jornal/8 (derivado, no se acepta override del DTO).
-    const valorHoraExtra = deriveHoraExtra(jornal);
+    // Hora extra con 3 fuentes posibles, en orden de prioridad:
+    //  1) override explícito en el DTO (ej. 1,5x) → se respeta.
+    //  2) el legajo ya tenía un override manual (HE anterior ≠ jornal/8 vieja)
+    //     → se preserva. Evita que cambiar el jornal pise el manual configurado.
+    //  3) default: jornal/8.
+    const jornalViejo = emp.legajo.jornal;
+    const heVieja = emp.legajo.valorHoraExtra;
+    const autoViejo =
+      jornalViejo && Number(jornalViejo) > 0 ? Number(jornalViejo) / 8 : null;
+    const estabaEnManual =
+      heVieja != null &&
+      autoViejo != null &&
+      Math.abs(Number(heVieja) - autoViejo) > 0.01;
+    const valorHoraExtra =
+      dto.valorHoraExtra != null
+        ? new Prisma.Decimal(dto.valorHoraExtra.toFixed(2))
+        : estabaEnManual
+          ? new Prisma.Decimal(Number(heVieja).toFixed(2))
+          : deriveHoraExtra(jornal);
     const vigenteDesde = dto.vigenteDesde ?? new Date();
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -318,6 +335,50 @@ export class EmpleadosService {
       observacion: `Cambio jornal → $${jornal.toFixed(2)}${dto.motivo ? ` (${dto.motivo})` : ''}`,
     });
     return result;
+  }
+
+  /**
+   * Setea el valor hora extra del operario SIN tocar el jornal ni generar
+   * entrada de historial (es un setting del legajo, no un cambio de jornal).
+   *
+   * - `valor` número → override manual (ej. operarios que cobran 1,5x).
+   * - `valor` null   → vuelve al automático = jornal/8.
+   *
+   * Reportado por Marcelo tras testear el acta 2026-12-10 (A1).
+   */
+  async configurarHoraExtra(
+    id: string,
+    valor: number | null,
+    userId: string,
+  ) {
+    const emp = await this.prisma.beneficiario.findUnique({
+      where: { id },
+      include: { legajo: true },
+    });
+    if (!emp || emp.tipo !== TipoBeneficiario.EMPLEADO || !emp.legajo) {
+      throw new NotFoundException('Empleado no encontrado');
+    }
+    const nuevo =
+      valor !== null
+        ? new Prisma.Decimal(valor.toFixed(2))
+        : deriveHoraExtra(emp.legajo.jornal ?? null);
+
+    const actualizado = await this.prisma.empleadoLegajo.update({
+      where: { id: emp.legajo.id },
+      data: { valorHoraExtra: nuevo },
+    });
+
+    void this.audit.registrar({
+      usuarioId: userId,
+      accion: 'ACTUALIZAR',
+      entidad: 'EmpleadoLegajo',
+      entidadId: emp.legajo.id,
+      observacion:
+        valor !== null
+          ? `Hora extra manual → $${nuevo?.toFixed(2) ?? '0'}`
+          : 'Hora extra vuelve a automático (jornal/8)',
+    });
+    return actualizado;
   }
 
   async historialJornales(id: string) {
