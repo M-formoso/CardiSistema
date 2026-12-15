@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Loader2, Plus, Printer, Trash2, ExternalLink, Tags } from 'lucide-react';
+import { Loader2, Plus, Printer, Trash2, ExternalLink, Tags, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
@@ -31,6 +31,7 @@ import { usePagination } from '@/lib/usePagination';
 import { Pagination } from '@/components/ui/pagination';
 import { GestionCategoriasDialog } from '@/pages/empleados/GestionCategoriasDialog';
 import { GestionEmpresasDialog } from '@/pages/empleados/GestionEmpresasDialog';
+import { ActualizarJornalDialog } from '@/pages/empleados/ActualizarJornalDialog';
 
 export function EmpleadosPage() {
   const qc = useQueryClient();
@@ -359,9 +360,9 @@ function EmpleadoDialog({
   onSaved: () => void;
 }) {
   const qc = useQueryClient();
-  const nav = useNavigate();
   const [gestionCategoriasOpen, setGestionCategoriasOpen] = useState(false);
   const [gestionEmpresasOpen, setGestionEmpresasOpen] = useState(false);
+  const [jornalDialogOpen, setJornalDialogOpen] = useState(false);
   const [nombre, setNombre] = useState(empleado?.nombre ?? '');
   const [dni, setDni] = useState(empleado?.legajo?.dni ?? '');
   const [cuitCuil, setCuitCuil] = useState(empleado?.cuitCuil ?? '');
@@ -432,10 +433,7 @@ function EmpleadoDialog({
         {empleado && (
           <button
             type="button"
-            onClick={() => {
-              onClose();
-              nav(`/empleados/${empleado.id}`);
-            }}
+            onClick={() => setJornalDialogOpen(true)}
             className="flex items-center justify-between w-full rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-left hover:bg-primary/10 transition-colors"
           >
             <div>
@@ -446,11 +444,10 @@ function EmpleadoDialog({
                   : 'sin jornal'}
               </div>
               <div className="text-[11px] text-muted">
-                Se cambian desde la ficha completa (con historial e override
-                manual de hora extra).
+                Abre el historial y permite setear hora extra manual.
               </div>
             </div>
-            <ExternalLink className="h-4 w-4 text-primary shrink-0" />
+            <TrendingUp className="h-4 w-4 text-primary shrink-0" />
           </button>
         )}
         <form
@@ -624,6 +621,19 @@ function EmpleadoDialog({
           onEmpresaCreada={(nueva) => {
             setEmpresaId(nueva.id);
             qc.invalidateQueries({ queryKey: ['empresas', { activo: true }] });
+          }}
+        />
+      )}
+      {empleado && jornalDialogOpen && (
+        <ActualizarJornalDialog
+          empleadoId={empleado.id}
+          jornalActual={empleado.legajo?.jornal ?? null}
+          valorHoraExtraActual={empleado.legajo?.valorHoraExtra ?? null}
+          onClose={() => setJornalDialogOpen(false)}
+          onSaved={() => {
+            qc.invalidateQueries({ queryKey: ['empleados'] });
+            qc.invalidateQueries({ queryKey: ['empleado', empleado.id] });
+            qc.invalidateQueries({ queryKey: ['empleado-jornales', empleado.id] });
           }}
         />
       )}
