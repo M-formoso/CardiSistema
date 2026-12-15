@@ -40,12 +40,14 @@ const movimientoTransitions: Transitions<EstadoMovimiento> = {
 // Liquidación semanal.
 // PAGADA_PARCIAL y PAGADA los setea automáticamente el service según el saldo;
 // no se cambian a mano (por eso no hay transición explícita para "pagar").
+// CERRADA quedó obsoleto (reportado por Marcelo 2026-12-10). Aceptamos las
+// transiciones viejas desde CERRADA por compat de datos antiguos.
 const liquidacionTransitions: Transitions<EstadoLiquidacion> = {
   BORRADOR: ['APROBADA'],
   APROBADA: ['PAGADA_PARCIAL', 'PAGADA', 'BORRADOR'],
   PAGADA_PARCIAL: ['PAGADA', 'APROBADA'],
-  PAGADA: ['CERRADA', 'PAGADA_PARCIAL'],
-  CERRADA: [],
+  PAGADA: ['PAGADA_PARCIAL'],
+  CERRADA: ['PAGADA'],
 };
 
 const certificacionTransitions: Transitions<EstadoCertificacion> = {

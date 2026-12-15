@@ -176,11 +176,8 @@ export class LiquidacionesService {
       select: { id: true, estado: true },
     });
     if (!liq) throw new NotFoundException('Liquidación no encontrada');
-    // A4 (acta 2026-12-10): se puede editar en BORRADOR y también post-pago
-    // (APROBADA, PAGADA_PARCIAL, PAGADA). CERRADA sigue bloqueada.
-    if (liq.estado === EstadoLiquidacion.CERRADA) {
-      throw new BadRequestException('No se pueden editar liquidaciones CERRADAS');
-    }
+    // A4 (acta 2026-12-10): se puede editar en cualquier estado — CERRADA
+    // quedó obsoleto (reportado por Marcelo).
 
     // Validación básica de conceptos
     this.validarConceptos(dto.conceptos, dto.beneficiarioId);
@@ -354,10 +351,6 @@ export class LiquidacionesService {
       include: { liquidacion: true },
     });
     if (!item) throw new NotFoundException('Item no encontrado');
-    // A4: eliminar items permitido en todos los estados salvo CERRADA.
-    if (item.liquidacion.estado === EstadoLiquidacion.CERRADA) {
-      throw new BadRequestException('No se pueden eliminar items de liquidaciones CERRADAS');
-    }
     return this.prisma.$transaction(async (tx) => {
       await this.revertirEfectosDeConceptos(tx, itemId);
       await tx.liquidacionItem.delete({ where: { id: itemId } });
@@ -368,16 +361,15 @@ export class LiquidacionesService {
 
   async cambiarEstado(id: string, nuevo: EstadoLiquidacion, userId: string) {
     const liq = await this.findOne(id);
+    if (nuevo === EstadoLiquidacion.CERRADA) {
+      throw new BadRequestException(
+        'El estado CERRADA quedó obsoleto. Usá PAGADA.',
+      );
+    }
     assertTransition('LiquidacionSemanal', liq.estado, nuevo);
 
     if (nuevo === EstadoLiquidacion.APROBADA && liq.items.length === 0) {
       throw new BadRequestException('No se puede aprobar una liquidación sin items');
-    }
-    if (nuevo === EstadoLiquidacion.CERRADA) {
-      const saldo = new Prisma.Decimal(liq.totalAPagar).minus(new Prisma.Decimal(liq.totalPagado));
-      if (saldo.gt(0)) {
-        throw new BadRequestException(`No se puede cerrar: saldo pendiente $${saldo.toFixed(2)}`);
-      }
     }
 
     const actualizada = await this.prisma.liquidacionSemanal.update({
@@ -385,8 +377,6 @@ export class LiquidacionesService {
       data: {
         estado: nuevo,
         updatedById: userId,
-        cerradaAt: nuevo === EstadoLiquidacion.CERRADA ? new Date() : undefined,
-        cerradaPorId: nuevo === EstadoLiquidacion.CERRADA ? userId : undefined,
       },
     });
     void this.audit.registrar({
@@ -802,6 +792,7 @@ export class LiquidacionesService {
       EstadoLiquidacion.APROBADA,
       EstadoLiquidacion.PAGADA_PARCIAL,
       EstadoLiquidacion.PAGADA,
+      EstadoLiquidacion.CERRADA, // legacy: si queda alguna, la promovemos.
     ];
     if (puedeAjustarse.includes(liqPrev.estado)) {
       if (totalPagado.gte(totalAPagar) && totalAPagar.gt(0)) {

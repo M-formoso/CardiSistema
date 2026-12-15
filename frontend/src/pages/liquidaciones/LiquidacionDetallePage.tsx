@@ -49,7 +49,7 @@ const ESTADO_VARIANTE: Record<EstadoLiquidacion, 'default' | 'success' | 'warnin
   APROBADA: 'warning',
   PAGADA_PARCIAL: 'warning',
   PAGADA: 'success',
-  CERRADA: 'default',
+  CERRADA: 'success', // obsoleto, se muestra igual que Pagada
 };
 
 const ESTADO_LABEL: Record<EstadoLiquidacion, string> = {
@@ -57,7 +57,7 @@ const ESTADO_LABEL: Record<EstadoLiquidacion, string> = {
   APROBADA: 'Aprobada',
   PAGADA_PARCIAL: 'Pagada parcial',
   PAGADA: 'Pagada',
-  CERRADA: 'Cerrada',
+  CERRADA: 'Pagada', // obsoleto, coalesce para datos viejos
 };
 
 export function LiquidacionDetallePage() {
@@ -107,8 +107,8 @@ export function LiquidacionDetallePage() {
 
   const esBorrador = liq.estado === 'BORRADOR';
   const esPagable = liq.estado === 'APROBADA' || liq.estado === 'PAGADA_PARCIAL';
-  // A4 (acta 2026-12-10): editar permitido en todos los estados salvo CERRADA.
-  const esEditable = liq.estado !== 'CERRADA';
+  // A4 (acta 2026-12-10): editar siempre permitido. CERRADA quedó obsoleto.
+  const esEditable = true;
   const saldo = Number(liq.totalAPagar) - Number(liq.totalPagado);
 
   return (
@@ -181,11 +181,6 @@ export function LiquidacionDetallePage() {
             <Button onClick={() => setPagandoOpen(true)}>
               <Wallet className="h-4 w-4 mr-1" />
               Pagar
-            </Button>
-          )}
-          {liq.estado === 'PAGADA' && (
-            <Button variant="outline" onClick={() => cambiarEstadoMut.mutate('CERRADA')}>
-              Cerrar
             </Button>
           )}
         </div>

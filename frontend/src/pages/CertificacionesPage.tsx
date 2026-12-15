@@ -37,7 +37,7 @@ const ESTADO_VARIANTE: Record<EstadoLiquidacion, 'default' | 'success' | 'warnin
   APROBADA: 'warning',
   PAGADA_PARCIAL: 'warning',
   PAGADA: 'success',
-  CERRADA: 'default',
+  CERRADA: 'success', // obsoleto, se muestra igual que Pagada
 };
 
 const ESTADO_LABEL: Record<EstadoLiquidacion, string> = {
@@ -45,7 +45,7 @@ const ESTADO_LABEL: Record<EstadoLiquidacion, string> = {
   APROBADA: 'Aprobada',
   PAGADA_PARCIAL: 'Pagada parcial',
   PAGADA: 'Pagada',
-  CERRADA: 'Cerrada',
+  CERRADA: 'Pagada', // obsoleto, coalesce para datos viejos
 };
 
 /**
@@ -117,7 +117,9 @@ export function CertificacionesPage() {
           placeholder="Todas las obras"
         />
         <Combobox
-          options={(Object.keys(ESTADO_LABEL) as EstadoLiquidacion[]).map((e) => ({
+          options={(
+            ['BORRADOR', 'APROBADA', 'PAGADA_PARCIAL', 'PAGADA'] as EstadoLiquidacion[]
+          ).map((e) => ({
             value: e,
             label: ESTADO_LABEL[e],
           }))}
