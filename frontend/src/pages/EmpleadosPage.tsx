@@ -359,6 +359,7 @@ function EmpleadoDialog({
   onSaved: () => void;
 }) {
   const qc = useQueryClient();
+  const nav = useNavigate();
   const [gestionCategoriasOpen, setGestionCategoriasOpen] = useState(false);
   const [gestionEmpresasOpen, setGestionEmpresasOpen] = useState(false);
   const [nombre, setNombre] = useState(empleado?.nombre ?? '');
@@ -374,7 +375,9 @@ function EmpleadoDialog({
   );
   const [jornal, setJornal] = useState(empleado?.legajo?.jornal ?? '');
   const [obraActualId, setObraActualId] = useState(empleado?.legajo?.obraActualId ?? '');
-  // Hora extra = jornal/8 (derivada; no se edita a mano).
+  // Hora extra = jornal/8 (sugerencia debajo del input de jornal). El valor
+  // real y el override manual se editan en la ficha (link "Jornal y hora
+  // extra" arriba del modal, y "Jornales y actualizaciones" en la ficha).
   const horaExtraDerivada = jornal ? Number(jornal) / 8 : null;
 
   const catSel = categorias.find((c) => c.id === categoriaId);
@@ -421,10 +424,35 @@ function EmpleadoDialog({
           <DialogTitle>{empleado ? 'Editar' : 'Nuevo'} empleado</DialogTitle>
           {empleado && (
             <DialogDescription>
-              El jornal se cambia desde la ficha del empleado (abre con la flecha de la tabla).
+              Datos del legajo. El jornal y la hora extra se editan desde la
+              ficha completa.
             </DialogDescription>
           )}
         </DialogHeader>
+        {empleado && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              nav(`/empleados/${empleado.id}`);
+            }}
+            className="flex items-center justify-between w-full rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-left hover:bg-primary/10 transition-colors"
+          >
+            <div>
+              <div className="text-sm font-medium">
+                Jornal y hora extra ·{' '}
+                {empleado.legajo?.jornal
+                  ? formatearMonto(empleado.legajo.jornal, 'ARS')
+                  : 'sin jornal'}
+              </div>
+              <div className="text-[11px] text-muted">
+                Se cambian desde la ficha completa (con historial e override
+                manual de hora extra).
+              </div>
+            </div>
+            <ExternalLink className="h-4 w-4 text-primary shrink-0" />
+          </button>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();

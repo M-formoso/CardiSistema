@@ -352,6 +352,7 @@ export function EmpleadoDetallePage() {
         <ActualizarJornalDialog
           empleadoId={emp.id}
           jornalActual={legajo?.jornal ?? null}
+          valorHoraExtraActual={legajo?.valorHoraExtra ?? null}
           onClose={() => setActualizarJornalOpen(false)}
           onSaved={() => {
             qc.invalidateQueries({ queryKey: ['empleado', id] });
@@ -617,11 +618,13 @@ function Dato({
 function ActualizarJornalDialog({
   empleadoId,
   jornalActual,
+  valorHoraExtraActual,
   onClose,
   onSaved,
 }: {
   empleadoId: string;
   jornalActual: string | null;
+  valorHoraExtraActual: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -630,7 +633,17 @@ function ActualizarJornalDialog({
     new Date().toISOString().slice(0, 10),
   );
   const [motivo, setMotivo] = useState('');
-  // Hora extra = jornal/8 (derivada; se recalcula sola al actualizar).
+  // Hora extra: por defecto se calcula como jornal/8 (sugerencia abajo del
+  // input). Si el operario ya tenía un override manual, el input arranca con
+  // ese valor para no perderlo al registrar el nuevo jornal.
+  const jornalPrevNum = Number(jornalActual ?? 0);
+  const hePrevNum = Number(valorHoraExtraActual ?? 0);
+  const autoPrev = jornalPrevNum > 0 ? jornalPrevNum / 8 : 0;
+  const yaEraManual =
+    jornalPrevNum > 0 && Math.abs(hePrevNum - autoPrev) > 0.01;
+  const [horaExtra, setHoraExtra] = useState(
+    yaEraManual ? String(hePrevNum) : '',
+  );
   const horaExtraDerivada = jornal ? Number(jornal) / 8 : null;
 
   const { data: historial = [], refetch: refetchHistorial, isLoading: cargandoHistorial } =
@@ -643,6 +656,9 @@ function ActualizarJornalDialog({
     mutationFn: () =>
       empleadosService.actualizarJornal(empleadoId, {
         jornal: Number(jornal),
+        // Si el usuario deja vacío → automático (backend hace jornal/8).
+        // Si escribió un valor → override manual.
+        valorHoraExtra: horaExtra ? Number(horaExtra) : undefined,
         vigenteDesde,
         motivo: motivo.trim() || undefined,
       }),
@@ -681,22 +697,34 @@ function ActualizarJornalDialog({
           className="space-y-4 border-b border-border pb-5"
         >
           <h3 className="text-sm font-semibold">Nueva actualización</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="space-y-2">
               <Label>Nuevo jornal *</Label>
               <MoneyInput value={jornal} onChange={setJornal} required />
-              <div className="flex flex-col gap-0.5">
-                {jornalActual && (
-                  <p className="text-xs text-muted">
-                    Actual: {formatearMonto(jornalActual, 'ARS')}
-                  </p>
-                )}
-                {horaExtraDerivada != null && (
-                  <p className="text-xs text-muted">
-                    Hora extra nueva: {formatearMonto(horaExtraDerivada, 'ARS')} (jornal / 8)
-                  </p>
-                )}
-              </div>
+              {jornalActual && (
+                <p className="text-xs text-muted">
+                  Actual: {formatearMonto(jornalActual, 'ARS')}
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label>Hora extra</Label>
+              <MoneyInput
+                value={horaExtra}
+                onChange={setHoraExtra}
+                placeholder={
+                  horaExtraDerivada != null
+                    ? `Auto: ${horaExtraDerivada.toFixed(0)}`
+                    : ''
+                }
+              />
+              <p className="text-xs text-muted">
+                {horaExtra
+                  ? 'Valor manual (queda fijo para este operario).'
+                  : horaExtraDerivada != null
+                    ? `Automático: ${formatearMonto(horaExtraDerivada, 'ARS')} (jornal / 8)`
+                    : 'Se calcula como jornal / 8 si queda vacío.'}
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Vigente desde *</Label>
