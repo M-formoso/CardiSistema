@@ -71,6 +71,7 @@ export type HechoGasto = {
   b: string | null; // beneficiarioId
   j: string; // cajaId
   p: MedioPago;
+  d: string | null; // descripción
   ars: number;
   usd: number;
 };

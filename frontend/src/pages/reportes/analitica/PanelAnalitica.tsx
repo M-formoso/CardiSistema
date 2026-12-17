@@ -243,7 +243,7 @@ export function PanelAnalitica() {
           Del {formatearFechaCorta(desde)} al {formatearFechaCorta(hasta)} · egresos confirmados
           {isFetching && <Loader2 className="h-3 w-3 animate-spin" aria-label="Actualizando" />}
         </p>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           {obraUnica && (
             <Link to={`/reportes/obras/${obraUnica}?desde=${desde}&hasta=${hasta}`}>
               <Button variant="outline" size="sm">
@@ -252,9 +252,24 @@ export function PanelAnalitica() {
               </Button>
             </Link>
           )}
-          <Button variant="outline" size="sm" onClick={exportar} disabled={cantMovs === 0}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => reportesService.downloadGastoPorObraExcel({ desde, hasta })}
+            title="Gastado por obra en el período, contra el monto contratado"
+          >
             <Download className="h-4 w-4 mr-1" />
-            Exportar a Excel
+            Gasto por obra (Excel)
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportar}
+            disabled={cantMovs === 0}
+            title="Los movimientos con los filtros aplicados"
+          >
+            <Download className="h-4 w-4 mr-1" />
+            Movimientos (Excel)
           </Button>
         </div>
       </div>

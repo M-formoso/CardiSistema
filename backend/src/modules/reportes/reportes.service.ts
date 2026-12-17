@@ -307,6 +307,7 @@ export class ReportesService {
           montoArs: true,
           montoUsd: true,
           medioPago: true,
+          descripcion: true,
           cajaId: true,
           categoriaId: true,
           beneficiarioId: true,
@@ -359,6 +360,7 @@ export class ReportesService {
       b: string | null;
       j: string;
       p: string;
+      d: string | null;
       ars: number;
       usd: number;
     }> = [];
@@ -371,6 +373,7 @@ export class ReportesService {
         b: mov.beneficiarioId,
         j: mov.cajaId,
         p: mov.medioPago,
+        d: mov.descripcion,
       };
       if (mov.imputaciones.length === 0) {
         hechos.push({

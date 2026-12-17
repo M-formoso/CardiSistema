@@ -62,6 +62,7 @@ export const FILTROS_VACIOS: Filtros = {
 export type Hecho = {
   movimientoId: string;
   fecha: string; // YYYY-MM-DD
+  descripcion: string | null;
   ars: number;
   usd: number;
   claves: Record<Dimension, string>;
@@ -111,6 +112,7 @@ export function enriquecer(data: AnaliticaGastos): Hecho[] {
   return data.hechos.map((h: HechoGasto) => ({
     movimientoId: h.m,
     fecha: h.f,
+    descripcion: h.d,
     ars: h.ars,
     usd: h.usd,
     claves: {
