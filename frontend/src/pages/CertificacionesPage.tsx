@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Loader2, Plus, ExternalLink, Search, Check, X, Trash2, Pencil } from 'lucide-react';
+import { Loader2, Plus, ChevronRight, Search, Check, X, Trash2, Pencil } from 'lucide-react';
 import { ActualizarJornalDialog } from '@/pages/empleados/ActualizarJornalDialog';
+import { Iniciales } from '@/components/ui/menu-acciones';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
@@ -41,6 +42,13 @@ const ESTADO_VARIANTE: Record<EstadoLiquidacion, 'default' | 'success' | 'warnin
   CERRADA: 'success', // obsoleto, se muestra igual que Pagada
 };
 
+/** "dd/MM" o "dd/MM/yyyy" de una fecha contable (@db.Date llega a medianoche
+ *  UTC; formatearFecha la corre un día para atrás en Argentina). */
+function fechaContable(iso: string, conAnio = true) {
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return conAnio ? `${d}/${m}/${y}` : `${d}/${m}`;
+}
+
 const ESTADO_LABEL: Record<EstadoLiquidacion, string> = {
   BORRADOR: 'Borrador',
   APROBADA: 'Aprobada',
@@ -61,6 +69,8 @@ export function CertificacionesPage() {
   const [filtroObra, setFiltroObra] = useState('');
   const [filtroEstado, setFiltroEstado] = useState<EstadoLiquidacion | ''>('');
   const [filtroBeneficiario, setFiltroBeneficiario] = useState('');
+  const [soloPendientes, setSoloPendientes] = useState(false);
+  const nav = useNavigate();
 
   const { data: obras = [] } = useQuery({
     queryKey: ['obras', { activo: true }],
@@ -81,8 +91,13 @@ export function CertificacionesPage() {
         beneficiarioId: filtroBeneficiario || undefined,
       }),
   });
+  const saldoDe = (l: { totalAPagar: string; totalPagado: string }) =>
+    Number(l.totalAPagar) - Number(l.totalPagado);
+  const conSaldo = useMemo(() => listRaw.filter((l) => saldoDe(l) > 0.005), [listRaw]);
+  const totalPendiente = conSaldo.reduce((a, l) => a + saldoDe(l), 0);
+  const visibles = soloPendientes ? conSaldo : listRaw;
   const { paginados: list, total, page, pageSize, setPage, setPageSize } =
-    usePagination(listRaw, 25);
+    usePagination(visibles, 25);
 
   const obrasOpts = useMemo(
     () => obras.map((o) => ({ value: o.id, label: o.nombre })),
@@ -107,6 +122,39 @@ export function CertificacionesPage() {
           <Plus className="h-4 w-4 mr-1" />
           Nueva certificación
         </Button>
+      </div>
+
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="inline-flex rounded-md border border-border bg-card p-0.5" role="tablist">
+          {[
+            { v: false, label: 'Todas', n: listRaw.length },
+            { v: true, label: 'Con saldo pendiente', n: conSaldo.length },
+          ].map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              role="tab"
+              aria-selected={soloPendientes === o.v}
+              onClick={() => setSoloPendientes(o.v)}
+              className={`px-3 py-1.5 rounded text-sm transition-colors ${
+                soloPendientes === o.v
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted hover:text-foreground'
+              }`}
+            >
+              {o.label} <span className="num opacity-70">({o.n})</span>
+            </button>
+          ))}
+        </div>
+        {totalPendiente > 0 && (
+          <div className="text-sm text-muted">
+            Falta pagar{' '}
+            <span className="num font-semibold text-warning">
+              {formatearMonto(totalPendiente, 'ARS')}
+            </span>{' '}
+            en {conSaldo.length} certificaci{conSaldo.length === 1 ? 'ón' : 'ones'}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2 max-w-3xl">
@@ -155,9 +203,9 @@ export function CertificacionesPage() {
               <TableHead>Estado</TableHead>
               <TableHead className="text-center">Personas</TableHead>
               <TableHead className="text-right">Total</TableHead>
-              <TableHead className="text-right">Pagado</TableHead>
+              <TableHead className="w-[220px]">Pagado</TableHead>
               <TableHead className="text-right">Saldo</TableHead>
-              <TableHead></TableHead>
+              <TableHead className="w-8"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -172,18 +220,30 @@ export function CertificacionesPage() {
             {!isLoading && list.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} className="text-center text-muted py-10">
-                  <p className="mb-2">Sin certificaciones todavía.</p>
-                  <p className="text-xs">Tocá "Nueva certificación" para armar la primera.</p>
+                  {soloPendientes && listRaw.length > 0 ? (
+                    <p>No hay certificaciones con saldo pendiente.</p>
+                  ) : (
+                    <>
+                      <p className="mb-2">Sin certificaciones todavía.</p>
+                      <p className="text-xs">Tocá "Nueva certificación" para armar la primera.</p>
+                    </>
+                  )}
                 </TableCell>
               </TableRow>
             )}
             {list.map((l) => {
-              const saldo = Number(l.totalAPagar) - Number(l.totalPagado);
+              const saldo = saldoDe(l);
+              const tot = Number(l.totalAPagar);
+              const pct = tot > 0 ? Math.min(100, (Number(l.totalPagado) / tot) * 100) : 0;
               return (
-                <TableRow key={l.id}>
+                <TableRow
+                  key={l.id}
+                  className="group cursor-pointer hover:bg-muted/5"
+                  onClick={() => nav(`/liquidaciones/${l.id}`)}
+                >
                   <TableCell>
-                    <div className="font-medium">
-                      {formatearFecha(l.semanaInicio)} → {formatearFecha(l.semanaFin)}
+                    <div className="font-medium whitespace-nowrap">
+                      {fechaContable(l.semanaInicio, false)} al {fechaContable(l.semanaFin)}
                     </div>
                   </TableCell>
                   <TableCell>{l.obra?.nombre ?? '—'}</TableCell>
@@ -191,32 +251,42 @@ export function CertificacionesPage() {
                     <Badge variant={ESTADO_VARIANTE[l.estado]}>{ESTADO_LABEL[l.estado]}</Badge>
                   </TableCell>
                   <TableCell className="text-center">{l._count?.items ?? 0}</TableCell>
-                  <TableCell className="num text-right">
+                  <TableCell className="num text-right font-medium">
                     {formatearMonto(l.totalAPagar, 'ARS')}
                   </TableCell>
-                  <TableCell className="num text-right">
-                    {formatearMonto(l.totalPagado, 'ARS')}
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <div
+                        className="h-1.5 flex-1 rounded-full bg-muted/15 overflow-hidden"
+                        role="progressbar"
+                        aria-valuenow={Math.round(pct)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-label="Porcentaje pagado"
+                      >
+                        <div
+                          className={`h-full rounded-full ${pct >= 99.99 ? 'bg-success' : 'bg-primary'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <span className="num text-xs text-muted whitespace-nowrap w-[92px] text-right">
+                        {formatearMonto(l.totalPagado, 'ARS')}
+                      </span>
+                    </div>
                   </TableCell>
-                  <TableCell className="num text-right">
-                    {saldo > 0 ? (
-                      <span className="text-warning">
-                        Pendiente {formatearMonto(saldo, 'ARS')}
-                      </span>
-                    ) : saldo < 0 ? (
-                      <span className="text-success">
-                        A favor {formatearMonto(Math.abs(saldo), 'ARS')}
-                      </span>
+                  <TableCell className="num text-right whitespace-nowrap">
+                    {saldo > 0.005 ? (
+                      <span className="text-warning font-medium">{formatearMonto(saldo, 'ARS')}</span>
+                    ) : saldo < -0.005 ? (
+                      <span className="text-success">A favor {formatearMonto(Math.abs(saldo), 'ARS')}</span>
                     ) : (
-                      <span className="text-muted">{formatearMonto(0, 'ARS')}</span>
+                      <span className="inline-flex items-center gap-1 text-success text-xs">
+                        <Check className="h-3.5 w-3.5" /> Saldada
+                      </span>
                     )}
                   </TableCell>
                   <TableCell>
-                    <Link to={`/liquidaciones/${l.id}`}>
-                      <Button variant="outline" size="sm">
-                        Abrir
-                        <ExternalLink className="h-3 w-3 ml-1" />
-                      </Button>
-                    </Link>
+                    <ChevronRight className="h-4 w-4 text-muted opacity-40 group-hover:opacity-100 transition-opacity" />
                   </TableCell>
                 </TableRow>
               );
@@ -433,7 +503,6 @@ function NuevaCertificacionWizard({
 
   const total = useMemo(
     () => seleccionados.reduce((acc, e) => acc + subtotalDe(e), 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [seleccionados],
   );
 
@@ -693,18 +762,38 @@ function NuevaCertificacionWizard({
     },
   });
 
+  const obraNombre = obras.find((o) => o.id === obraId)?.nombre;
+  const fijarSemana = (offsetSemanas: number) => {
+    const lunes = mondayOfWeek(new Date());
+    lunes.setDate(lunes.getDate() + offsetSemanas * 7);
+    const viernes = new Date(lunes);
+    viernes.setDate(viernes.getDate() + 4);
+    setSemanaInicio(lunes.toISOString().slice(0, 10));
+    setSemanaFin(viernes.toISOString().slice(0, 10));
+  };
+  const semanaActual = (offset: number) => {
+    const l = mondayOfWeek(new Date());
+    l.setDate(l.getDate() + offset * 7);
+    return l.toISOString().slice(0, 10) === semanaInicio;
+  };
+
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto">
-        <DialogHeader>
+      {/* Ventana ancha a pantalla casi completa: a la izquierda obra, semana y
+          personas; a la derecha el detalle de cada una. El total y el botón
+          de crear quedan siempre a la vista abajo. */}
+      <DialogContent className="max-w-6xl w-[96vw] h-[94vh] max-h-[94vh] p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-5 sm:px-6 pt-5 pb-3 border-b border-border shrink-0 pr-12">
           <DialogTitle>Nueva certificación</DialogTitle>
           <DialogDescription>
-            Elegí la obra, la semana y los empleados. El sistema calcula automáticamente el monto
-            según el jornal de cada uno y los días trabajados.
+            Elegí la obra, la semana y las personas. El monto sale del jornal de cada una por los
+            días trabajados.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto md:overflow-hidden md:grid md:grid-cols-[minmax(300px,360px)_1fr]">
+          {/* ===== Columna izquierda ===== */}
+          <aside className="md:border-r border-border md:overflow-y-auto md:flex md:flex-col p-4 sm:p-5 space-y-5">
           {/* 0. Modo (afecta la UI del paso 3) */}
           <section className="rounded-md border border-border bg-muted/5 p-3">
             <Label className="text-xs uppercase tracking-wide text-muted mb-2 block">
@@ -741,10 +830,8 @@ function NuevaCertificacionWizard({
             </p>
           </section>
 
-          {/* 1. Obra + semana */}
-          <section className="space-y-3">
-            <h3 className="text-sm font-semibold">1. Obra y semana</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold">1. Obra y semana</h3>
               <div className="space-y-1.5">
                 <Label>Obra / proyecto *</Label>
                 <Combobox
@@ -754,33 +841,53 @@ function NuevaCertificacionWizard({
                   placeholder="Elegí obra…"
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label>Desde *</Label>
-                <Input
-                  type="date"
-                  value={semanaInicio}
-                  onChange={(e) => setSemanaInicio(e.target.value)}
-                />
+              <div className="flex gap-1.5">
+                {[
+                  { off: 0, label: 'Esta semana' },
+                  { off: -1, label: 'Semana pasada' },
+                ].map((o) => (
+                  <button
+                    key={o.off}
+                    type="button"
+                    onClick={() => fijarSemana(o.off)}
+                    className={`px-2.5 py-1 rounded-full border text-xs transition-colors ${
+                      semanaActual(o.off)
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'border-border hover:border-primary/60'
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
               </div>
-              <div className="space-y-1.5">
-                <Label>Hasta *</Label>
-                <Input
-                  type="date"
-                  value={semanaFin}
-                  onChange={(e) => setSemanaFin(e.target.value)}
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <Label>Desde *</Label>
+                  <Input
+                    type="date"
+                    value={semanaInicio}
+                    onChange={(e) => setSemanaInicio(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Hasta *</Label>
+                  <Input
+                    type="date"
+                    value={semanaFin}
+                    onChange={(e) => setSemanaFin(e.target.value)}
+                  />
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          {/* 2. Seleccionar empleados */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
+            <section className="space-y-3 md:flex-1 md:min-h-0 md:flex md:flex-col">
               <h3 className="text-sm font-semibold">
-                2. Personas ({seleccionados.length} elegida{seleccionados.length === 1 ? '' : 's'})
+                2. Personas{' '}
+                <span className="text-muted font-normal">
+                  ({seleccionados.length} elegida{seleccionados.length === 1 ? '' : 's'})
+                </span>
               </h3>
-            </div>
-            <div className="border border-border rounded-md">
+            <div className="border border-border rounded-md md:flex-1 md:min-h-[200px] md:flex md:flex-col md:overflow-hidden">
               <div className="relative border-b border-border">
                 <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                 <input
@@ -791,7 +898,7 @@ function NuevaCertificacionWizard({
                   className="w-full pl-10 pr-3 py-2.5 text-sm bg-transparent focus:outline-none"
                 />
               </div>
-              <div className="max-h-56 overflow-y-auto divide-y divide-border">
+              <div className="max-h-72 md:max-h-none md:flex-1 overflow-y-auto divide-y divide-border">
                 {empleadosFiltrados.length === 0 && (
                   <div className="p-6 text-center text-sm text-muted">
                     {empleados.length === 0
@@ -832,12 +939,18 @@ function NuevaCertificacionWizard({
                 })}
               </div>
             </div>
-          </section>
+            </section>
+          </aside>
 
-          {/* 3. Detalle por empleado */}
-          {seleccionados.length > 0 && (
-            <section className="space-y-3">
-              <h3 className="text-sm font-semibold">3. Detalle por persona</h3>
+          {/* ===== Columna derecha: detalle por persona ===== */}
+          <section className="md:overflow-y-auto p-4 sm:p-5 space-y-3 border-t md:border-t-0 border-border">
+            <h3 className="text-sm font-semibold">3. Detalle por persona</h3>
+            {seleccionados.length === 0 ? (
+              <div className="rounded-md border border-dashed border-border py-12 px-6 text-center text-sm text-muted">
+                Elegí a las personas que trabajaron en la lista de la izquierda. Acá vas a cargar los
+                días, las horas extra y los demás conceptos de cada una.
+              </div>
+            ) : (
               <div className="space-y-2">
                 {seleccionados.map((s) => {
                   // Subtotal calculado con la MISMA función que el total general,
@@ -849,7 +962,13 @@ function NuevaCertificacionWizard({
                       className="border border-border rounded-md p-3 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="font-medium text-sm">{s.nombre}</div>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Iniciales nombre={s.nombre} className="h-7 w-7 text-[11px]" />
+                          <div className="font-medium text-sm truncate">{s.nombre}</div>
+                        </div>
+                        <span className="ml-auto num text-sm font-semibold">
+                          {formatearMonto(sub, 'ARS')}
+                        </span>
                         <button
                           type="button"
                           onClick={() => quitarEmpleado(s.empleadoId)}
@@ -904,7 +1023,10 @@ function NuevaCertificacionWizard({
                         <div className="space-y-1">
                           <Label className="text-xs">Jornal</Label>
                           <div className="flex items-center gap-1 pt-2">
-                            <span className="num text-muted">
+                            <span
+                              className={`num ${s.jornal > 0 ? 'text-muted' : 'text-warning font-medium'}`}
+                              title={s.jornal > 0 ? undefined : 'Sin jornal: cargalo con el lápiz para poder certificar días'}
+                            >
                               {formatearMonto(s.jornal, 'ARS')}
                             </span>
                             <button
@@ -1170,27 +1292,24 @@ function NuevaCertificacionWizard({
                   );
                 })}
               </div>
-            </section>
-          )}
-
-          {/* Total general */}
-          {seleccionados.length > 0 && (
-            <div className="rounded-md bg-primary/5 border border-primary/20 p-3 flex items-center justify-between">
-              <div className="text-sm text-muted">
-                {seleccionados.length} persona{seleccionados.length === 1 ? '' : 's'} ·{' '}
-                {obraId ? obras.find((o) => o.id === obraId)?.nombre : 'sin obra'}
-              </div>
-              <div className="text-lg">
-                Total a pagar:{' '}
-                <span className="font-bold num text-primary">
-                  {formatearMonto(total, 'ARS')}
-                </span>
-              </div>
-            </div>
-          )}
+            )}
+          </section>
         </div>
 
-        <DialogFooter>
+        {/* ===== Pie fijo: resumen + acciones ===== */}
+        <div className="shrink-0 border-t border-border bg-muted/5 px-5 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex-1 min-w-0">
+            <div className="text-xs text-muted truncate">
+              {seleccionados.length} persona{seleccionados.length === 1 ? '' : 's'} ·{' '}
+              {obraNombre ?? 'sin obra elegida'} · {fechaContable(semanaInicio, false)} al{' '}
+              {fechaContable(semanaFin)}
+            </div>
+            <div className="text-lg leading-tight">
+              Total a pagar{' '}
+              <span className="font-bold num text-primary">{formatearMonto(total, 'ARS')}</span>
+            </div>
+          </div>
+          <div className="flex gap-2 justify-end">
           <Button variant="outline" type="button" onClick={onClose}>
             Cancelar
           </Button>
@@ -1205,7 +1324,8 @@ function NuevaCertificacionWizard({
               'Crear certificación'
             )}
           </Button>
-        </DialogFooter>
+          </div>
+        </div>
       </DialogContent>
       {editarJornalDe && (
         <ActualizarJornalDialog
