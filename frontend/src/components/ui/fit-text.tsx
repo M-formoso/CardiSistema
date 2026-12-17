@@ -52,7 +52,7 @@ export function FitText({
   return (
     <span
       ref={ref}
-      className={cn('whitespace-nowrap tabular-nums', className)}
+      className={cn('inline-block max-w-none whitespace-nowrap tabular-nums', className)}
       style={{ fontSize: size, lineHeight: 1.1 }}
     >
       {children}

@@ -15,6 +15,9 @@ import {
   Settings2,
   TrendingUp,
   Wallet,
+  ArrowDownRight,
+  ArrowUpRight,
+  ArrowLeftRight as IconoTransfer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,7 +47,9 @@ import { MovimientoEditarDialog } from './MovimientoEditarDialog';
 import { CotizacionBadge } from '@/components/layout/CotizacionBadge';
 import { Pagination } from '@/components/ui/pagination';
 import { FitText } from '@/components/ui/fit-text';
-import { PanelFlotante } from '@/components/ui/panel-flotante';
+import { BarraSeleccion, CasillaSeleccion } from './seleccion';
+import { useSeleccion, type Seleccion } from './useSeleccion';
+import { ListaMovimientosMobile } from './ListaMovimientosMobile';
 import { ColumnFilter, ListaFiltrable } from '@/components/ui/column-filter';
 import { Landmark, Filter, HandCoins } from 'lucide-react';
 import {
@@ -88,17 +93,10 @@ export function BilleteraPage() {
   const [openFiltrosMovsMobile, setOpenFiltrosMovsMobile] = useState(false);
 
   // ---------- Selección múltiple ----------
-  // Reunión Dani 26/11: panel flotante con sumas de los seleccionados.
-  const [seleccionados, setSeleccionados] = useState<Set<string>>(new Set());
-  const toggleSeleccionado = (id: string) => {
-    setSeleccionados((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-  const limpiarSeleccion = () => setSeleccionados(new Set());
+  // Reunión Dani 26/11: sumar varios movimientos. La casilla aparece al pasar
+  // el mouse (o con el modo selección activo); Shift+clic elige un rango.
+  const seleccion = useSeleccion();
+  const limpiarSeleccion = seleccion.limpiar;
 
   // ---------- Data ----------
   const { data: cajas = [] } = useQuery({
@@ -179,6 +177,7 @@ export function BilleteraPage() {
         e.preventDefault();
         setOpenTransfer(true);
       }
+      if (e.key === 'Escape') limpiarSeleccion();
       if (e.key === '/') {
         e.preventDefault();
         document.querySelector<HTMLInputElement>('[data-mov-search]')?.focus();
@@ -186,7 +185,7 @@ export function BilleteraPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [limpiarSeleccion]);
 
   return (
     // -m-* neutraliza el padding del <main>; el h-[calc(100%+N)] compensa
@@ -329,11 +328,30 @@ export function BilleteraPage() {
             un popover flotante con el input del filtro. Gana una fila de
             alto completa vs tener los filtros siempre visibles. */}
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <Table>
+          {/* Celular: tarjetas agrupadas por día */}
+          {loadingMovs ? (
+            <div className="md:hidden text-center text-muted py-8 text-sm">
+              <Loader2 className="inline h-4 w-4 animate-spin mr-2" />
+              Cargando…
+            </div>
+          ) : listado?.data.length === 0 ? (
+            <div className="md:hidden text-center text-muted py-10 px-6 text-sm">
+              Sin movimientos con estos filtros.
+            </div>
+          ) : (
+            <ListaMovimientosMobile
+              movimientos={listado?.data ?? []}
+              seleccion={seleccion}
+              onDetalle={setDetalleId}
+              totalObrasActivas={obras.length}
+            />
+          )}
+          <Table className="hidden md:table">
             <TableHeader className="[&_th]:bg-card [&_th]:z-10">
               <TableRow className="[&_th]:sticky [&_th]:top-0 [&_th]:border-b [&_th]:border-border [&_th]:shadow-[0_1px_0_0_hsl(var(--border))]">
                 <TableHead className="pl-4 sm:pl-6 lg:pl-8">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 group">
+                    <CasillaPagina seleccion={seleccion} visibles={listado?.data ?? []} />
                     Fecha
                     <ColumnFilter
                       activo={!!(desde || hasta)}
@@ -515,8 +533,11 @@ export function BilleteraPage() {
                   key={m.id}
                   m={m}
                   onDetalle={() => setDetalleId(m.id)}
-                  selected={seleccionados.has(m.id)}
-                  onToggleSelected={() => toggleSeleccionado(m.id)}
+                  selected={seleccion.tiene(m.id)}
+                  modoSeleccion={seleccion.activo}
+                  onToggleSelected={(e) =>
+                    seleccion.toggle(m, { rango: e.shiftKey, visibles: listado?.data ?? [] })
+                  }
                   totalObrasActivas={obras.length}
                 />
               ))}
@@ -645,94 +666,39 @@ export function BilleteraPage() {
         />
       )}
 
-      {/* Panel flotante draggable con la suma de los movimientos seleccionados
-          (reunión Dani 26/11 — idea "podría ser"). Aparece abajo-derecha al
-          marcar el primer checkbox y se cierra con la X o con "Limpiar". */}
-      {seleccionados.size > 0 && (
-        <PanelSeleccion
-          movimientos={(listado?.data ?? []).filter((m) => seleccionados.has(m.id))}
-          totalSeleccionados={seleccionados.size}
-          onClose={limpiarSeleccion}
-        />
+      {/* Barra fija abajo con la suma de lo seleccionado. */}
+      {seleccion.activo && (
+        <BarraSeleccion seleccion={seleccion} visibles={listado?.data ?? []} />
+      )}
+
+      {/* Celular: botón flotante para cargar un egreso con el pulgar. Se
+          oculta mientras hay selección para no tapar la barra de totales. */}
+      {!seleccion.activo && (
+        <button
+          type="button"
+          onClick={() => setOpenEgreso(true)}
+          className="md:hidden fixed right-4 bottom-20 z-30 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-xl flex items-center justify-center active:scale-95 transition-transform"
+          aria-label="Nuevo egreso"
+        >
+          <Plus className="h-6 w-6" />
+        </button>
       )}
     </div>
   );
 }
 
-/**
- * Contenido del panel flotante: cuenta + ingresos/egresos/neto en ARS y USD.
- * Trabaja solo con los movimientos actualmente visibles en la página. Si el
- * usuario paginó, los seleccionados de otras páginas no aparecen acá (quedan
- * en el Set pero no suman hasta volver a esa página).
- */
-function PanelSeleccion({
-  movimientos,
-  totalSeleccionados,
-  onClose,
-}: {
-  movimientos: Movimiento[];
-  totalSeleccionados: number;
-  onClose: () => void;
-}) {
-  let ingArs = 0,
-    egrArs = 0,
-    ingUsd = 0,
-    egrUsd = 0;
-  for (const m of movimientos) {
-    if (m.estado !== 'CONFIRMADO') continue;
-    const ars = Number(m.montoArs);
-    const usd = Number(m.montoUsd);
-    if (m.tipo === 'INGRESO') {
-      ingArs += ars;
-      ingUsd += usd;
-    } else if (m.tipo === 'EGRESO') {
-      egrArs += ars;
-      egrUsd += usd;
-    }
-  }
-  const netoArs = ingArs - egrArs;
-  const netoUsd = ingUsd - egrUsd;
-  const noEnPagina = totalSeleccionados - movimientos.length;
-
+/** Casilla del encabezado: suma o saca toda la página de una vez. */
+function CasillaPagina({ seleccion, visibles }: { seleccion: Seleccion; visibles: Movimiento[] }) {
+  const marcados = visibles.filter((m) => seleccion.tiene(m.id)).length;
+  const todos = visibles.length > 0 && marcados === visibles.length;
   return (
-    <PanelFlotante
-      title={`${totalSeleccionados} seleccionado${totalSeleccionados === 1 ? '' : 's'}`}
-      onClose={onClose}
-    >
-      <div className="space-y-2 text-xs">
-        {noEnPagina > 0 && (
-          <div className="text-[10px] text-muted italic">
-            {noEnPagina} fuera de esta página (los totales no los incluyen)
-          </div>
-        )}
-        <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 items-baseline">
-          <span className="text-success">Ingresos:</span>
-          <span className="text-right num font-medium text-success">
-            + {formatearMonto(ingArs, 'ARS')}
-          </span>
-          <span className="text-danger">Egresos:</span>
-          <span className="text-right num font-medium text-danger">
-            − {formatearMonto(egrArs, 'ARS')}
-          </span>
-          <span className="font-semibold text-foreground pt-1 border-t border-border/50">Neto ARS:</span>
-          <span
-            className={`text-right num font-bold pt-1 border-t border-border/50 ${
-              netoArs < 0 ? 'text-danger' : netoArs > 0 ? 'text-success' : 'text-muted'
-            }`}
-          >
-            {formatearMonto(netoArs, 'ARS')}
-          </span>
-          <span className="text-muted text-[11px]">Neto USD:</span>
-          <span
-            className={`text-right num text-[11px] ${
-              netoUsd < 0 ? 'text-danger' : netoUsd > 0 ? 'text-success' : 'text-muted'
-            }`}
-          >
-            {formatearMonto(netoUsd, 'USD')}
-          </span>
-        </div>
-      </div>
-    </PanelFlotante>
+    <CasillaSeleccion
+      marcada={todos}
+      parcial={marcados > 0 && !todos}
+      visible={seleccion.activo}
+      etiqueta={todos ? 'Quitar la página de la selección' : 'Seleccionar toda la página'}
+      onClick={() => (todos ? seleccion.quitarVarios(visibles) : seleccion.agregarVarios(visibles))}
+    />
   );
 }
 
@@ -906,13 +872,15 @@ function MovimientoRow({
   m,
   onDetalle,
   selected,
+  modoSeleccion,
   onToggleSelected,
   totalObrasActivas,
 }: {
   m: Movimiento;
   onDetalle: () => void;
   selected: boolean;
-  onToggleSelected: () => void;
+  modoSeleccion: boolean;
+  onToggleSelected: (e: React.MouseEvent) => void;
   totalObrasActivas: number;
 }) {
   // Un movimiento es "Gasto general" cuando se imputó a (casi) TODAS las
@@ -932,27 +900,16 @@ function MovimientoRow({
     : undefined;
   return (
     <TableRow
-      onClick={onDetalle}
-      className={`cursor-pointer hover:bg-muted/5 transition-colors ${selected ? 'bg-primary/5' : ''}`}
+      onClick={(e) => (modoSeleccion ? onToggleSelected(e) : onDetalle())}
+      className={`group cursor-pointer transition-colors ${
+        selected ? 'bg-primary/[0.07] hover:bg-primary/10' : 'hover:bg-muted/5'
+      }`}
+      aria-selected={selected}
     >
-      <TableCell
-        className="num"
-        onClick={(e) => {
-          // Click en la fecha (primera celda) alterna selección sin abrir el detalle.
-          // El checkbox va acá embebido para no agregar una columna extra.
-          if ((e.target as HTMLElement).tagName === 'INPUT') return;
-        }}
-      >
+      <TableCell className="num pl-4 sm:pl-6 lg:pl-8 relative">
+        {selected && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-primary" aria-hidden />}
         <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={onToggleSelected}
-            onClick={(e) => e.stopPropagation()}
-            className="h-3.5 w-3.5 accent-primary cursor-pointer shrink-0"
-            aria-label="Seleccionar movimiento"
-            title="Seleccionar para sumar"
-          />
+          <CasillaSeleccion marcada={selected} visible={modoSeleccion} onClick={onToggleSelected} />
           <span>{formatearFecha(m.fecha)}</span>
         </div>
       </TableCell>
@@ -966,7 +923,16 @@ function MovimientoRow({
               : ''
         }`}
       >
-        {formatearMonto(m.monto, m.moneda)}
+        <span className="inline-flex items-center gap-1 justify-end">
+          {m.tipo === 'EGRESO' ? (
+            <ArrowDownRight className="h-3.5 w-3.5 opacity-70" aria-label="Egreso" />
+          ) : m.tipo === 'INGRESO' ? (
+            <ArrowUpRight className="h-3.5 w-3.5 opacity-70" aria-label="Ingreso" />
+          ) : (
+            <IconoTransfer className="h-3.5 w-3.5 opacity-70" aria-label={m.tipo} />
+          )}
+          {formatearMonto(m.monto, m.moneda)}
+        </span>
       </TableCell>
       <TableCell className="text-xs max-w-[180px]">
         {obras ? (
@@ -1116,13 +1082,13 @@ function SelectorCajaConSaldo({
   return (
     // Una sola fila: [selector cuenta] [saldo inline grande] [cartera cheques]
     // En mobile se apila (flex-col) para no romper.
-    <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg bg-white/[0.06] border border-white/10 px-3 py-2 backdrop-blur-sm">
+    <div className="flex flex-row items-center gap-2 rounded-lg bg-white/[0.06] border border-white/10 px-3 py-2 backdrop-blur-sm">
       <div className="relative shrink-0">
         <button
           ref={btnRef}
           type="button"
           onClick={toggleDropdown}
-          className="inline-flex items-center gap-2 rounded-md border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors w-full sm:w-[220px]"
+          className="inline-flex items-center gap-2 rounded-md border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors w-[44vw] max-w-[220px] sm:w-[220px]"
         >
           <Wallet className="h-3.5 w-3.5 shrink-0" />
           <span className="flex-1 text-left truncate">
@@ -1171,7 +1137,7 @@ function SelectorCajaConSaldo({
 
       {/* Saldo inline — crece para ocupar el espacio del medio */}
       <div className="flex items-baseline gap-2 min-w-0 flex-1 px-1 sm:px-3">
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-white/60 shrink-0">
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-white/60 shrink-0 hidden sm:inline">
           {cajaSel ? 'Saldo' : 'Total'}
         </span>
         <span className="text-xs text-white/55 shrink-0">{simbolo}</span>
@@ -1185,7 +1151,7 @@ function SelectorCajaConSaldo({
       <button
         type="button"
         onClick={onAbrirCartera}
-        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition-colors shrink-0"
+        className="hidden sm:inline-flex items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition-colors shrink-0"
         title="Ver cartera de cheques con filtros por fecha"
       >
         <ScrollText className="h-3 w-3" />
@@ -1333,9 +1299,11 @@ function HerramientasMenu({
         size="sm"
         onClick={() => setOpen((v) => !v)}
         className="h-8 text-xs bg-white/10 border-white/20 text-white hover:bg-white/20"
+        aria-label="Herramientas"
       >
-        <Settings2 className="h-3.5 w-3.5 mr-1" /> Herramientas{' '}
-        <ChevronDown className="h-3 w-3 ml-1" />
+        <Settings2 className="h-3.5 w-3.5 sm:mr-1" />
+        <span className="hidden sm:inline">Herramientas</span>
+        <ChevronDown className="h-3 w-3 ml-1 hidden sm:inline" />
       </Button>
       {open && (
         <div className="absolute right-0 top-full mt-2 w-60 bg-card border border-border rounded-lg shadow-xl z-30 overflow-hidden text-foreground">
