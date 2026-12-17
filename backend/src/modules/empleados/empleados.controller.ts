@@ -131,6 +131,46 @@ export class EmpleadosController {
     return this.empleados.configurarHoraExtra(id, dto.valorHoraExtra, user.id);
   }
 
+  // ===== Jornales por zona (reunión Marcelo 2026-12-17) =====
+
+  @Get(':id/jornales-zona')
+  @RequirePermission('empleados', 'ver')
+  listarJornalesZona(@Param('id') id: string) {
+    return this.empleados.listarJornalesZona(id);
+  }
+
+  @Post(':id/jornales-zona')
+  @RequirePermission('empleados', 'datos_sensibles')
+  crearJornalZona(
+    @Param('id') id: string,
+    @Body() body: { nombre: string; monto: number; valorHoraExtra?: number },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.empleados.crearJornalZona(id, body, user.id);
+  }
+
+  @Put(':id/jornales-zona/:zonaId')
+  @RequirePermission('empleados', 'datos_sensibles')
+  actualizarJornalZona(
+    @Param('id') id: string,
+    @Param('zonaId') zonaId: string,
+    @Body()
+    body: { nombre?: string; monto?: number; valorHoraExtra?: number | null },
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.empleados.actualizarJornalZona(id, zonaId, body, user.id);
+  }
+
+  @Delete(':id/jornales-zona/:zonaId')
+  @RequirePermission('empleados', 'datos_sensibles')
+  eliminarJornalZona(
+    @Param('id') id: string,
+    @Param('zonaId') zonaId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.empleados.eliminarJornalZona(id, zonaId, user.id);
+  }
+
   @Delete(':id')
   @RequirePermission('empleados', 'desactivar')
   desactivar(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {

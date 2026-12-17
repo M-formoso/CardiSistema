@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus, Trash2, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -224,6 +224,12 @@ export function ActualizarJornalDialog({
           </div>
         </div>
 
+        {/* Jornales por zona — Marcelo 2026-12-17.
+            Alternativas al jornal "normal" para cuando el operario trabaja
+            en otra zona (ej. Interior). En el wizard de certificación se
+            puede elegir cuál usar. */}
+        <JornalesZonaSection empleadoId={empleadoId} />
+
         <DialogFooter>
           <Button variant="outline" type="button" onClick={onClose}>
             Cerrar
@@ -231,5 +237,163 @@ export function ActualizarJornalDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function JornalesZonaSection({ empleadoId }: { empleadoId: string }) {
+  const qc = useQueryClient();
+  const { data: zonas = [], isLoading } = useQuery({
+    queryKey: ['empleado-jornales-zona', empleadoId],
+    queryFn: () => empleadosService.listarJornalesZona(empleadoId),
+  });
+
+  const [nuevaNombre, setNuevaNombre] = useState('');
+  const [nuevaMonto, setNuevaMonto] = useState('');
+  const [nuevaHE, setNuevaHE] = useState('');
+
+  const invalidar = () => {
+    qc.invalidateQueries({ queryKey: ['empleado-jornales-zona', empleadoId] });
+    qc.invalidateQueries({ queryKey: ['empleado', empleadoId] });
+  };
+
+  const crearMut = useMutation({
+    mutationFn: () =>
+      empleadosService.crearJornalZona(empleadoId, {
+        nombre: nuevaNombre.trim(),
+        monto: Number(nuevaMonto),
+        valorHoraExtra: nuevaHE ? Number(nuevaHE) : undefined,
+      }),
+    onSuccess: () => {
+      toast.success('Jornal por zona agregado');
+      setNuevaNombre('');
+      setNuevaMonto('');
+      setNuevaHE('');
+      invalidar();
+    },
+    onError: (e) =>
+      toast.error(
+        (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
+          'No se pudo agregar',
+      ),
+  });
+
+  const eliminarMut = useMutation({
+    mutationFn: (zonaId: string) => empleadosService.eliminarJornalZona(empleadoId, zonaId),
+    onSuccess: () => {
+      toast.success('Zona eliminada');
+      invalidar();
+    },
+  });
+
+  const heSugerido =
+    nuevaMonto && !nuevaHE ? (Number(nuevaMonto) / 8).toFixed(0) : '';
+
+  return (
+    <div className="space-y-3 pt-4 border-t border-border">
+      <div className="flex items-center gap-2">
+        <MapPin className="h-4 w-4 text-primary" />
+        <h3 className="text-sm font-semibold">Jornales por zona</h3>
+      </div>
+      <p className="text-[11px] text-muted">
+        Alternativas al jornal normal (ej. "Interior" cuando el operario sale
+        de Carlos Paz). Al cargar la certificación se elige cuál usar.
+      </p>
+
+      {isLoading ? (
+        <div className="text-center text-muted py-3 text-xs">
+          <Loader2 className="inline h-3.5 w-3.5 animate-spin mr-1" /> Cargando…
+        </div>
+      ) : zonas.length === 0 ? (
+        <p className="text-xs text-muted italic">Sin zonas adicionales.</p>
+      ) : (
+        <div className="rounded-md border border-border overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-xs">Zona</TableHead>
+                <TableHead className="text-xs text-right">Jornal</TableHead>
+                <TableHead className="text-xs text-right">Hora extra</TableHead>
+                <TableHead className="text-xs" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {zonas.map((z) => (
+                <TableRow key={z.id}>
+                  <TableCell className="text-sm font-medium">{z.nombre}</TableCell>
+                  <TableCell className="num text-right text-sm">
+                    {formatearMonto(z.monto, 'ARS')}
+                  </TableCell>
+                  <TableCell className="num text-right text-xs text-muted">
+                    {z.valorHoraExtra ? formatearMonto(z.valorHoraExtra, 'ARS') : '—'}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        if (confirm(`¿Eliminar la zona "${z.nombre}"?`)) {
+                          eliminarMut.mutate(z.id);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-danger" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {/* Form para agregar nueva zona */}
+      <div className="rounded-md border border-border bg-muted/5 p-3 space-y-2">
+        <h4 className="text-xs font-semibold">Agregar zona</h4>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <div className="space-y-1">
+            <Label className="text-[11px]">Nombre *</Label>
+            <Input
+              value={nuevaNombre}
+              onChange={(e) => setNuevaNombre(e.target.value)}
+              placeholder="Interior, Zona X…"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11px]">Jornal *</Label>
+            <MoneyInput value={nuevaMonto} onChange={setNuevaMonto} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[11px]">Hora extra</Label>
+            <MoneyInput
+              value={nuevaHE}
+              onChange={setNuevaHE}
+              placeholder={heSugerido ? `Auto: ${heSugerido}` : ''}
+            />
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => crearMut.mutate()}
+            disabled={
+              !nuevaNombre.trim() ||
+              !nuevaMonto ||
+              Number(nuevaMonto) <= 0 ||
+              crearMut.isPending
+            }
+          >
+            {crearMut.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5 mr-1" /> Agregar
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

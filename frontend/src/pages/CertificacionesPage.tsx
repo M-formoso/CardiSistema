@@ -330,6 +330,11 @@ type EmpleadoCargado = {
   nombre: string;
   jornal: number;
   valorHoraExtra: number;
+  /** Zona activa — reunión Marcelo 2026-12-17. "Normal" usa el jornal del
+   *  legajo; cualquier otro nombre usa el jornal de EmpleadoJornalZona. */
+  zonaNombre: string;
+  /** Zonas adicionales del empleado — se hidratan al seleccionarlo. */
+  zonasDisponibles: Array<{ nombre: string; monto: number; valorHoraExtra: number }>;
   dias: string;
   horasExtras: string;
   descripcion: string;
@@ -442,6 +447,14 @@ function NuevaCertificacionWizard({
     if (esta) {
       setSeleccionados((prev) => prev.filter((s) => s.empleadoId !== emp.id));
     } else {
+      // Hidratar zonas disponibles (reunión Marcelo 2026-12-17).
+      // Si el empleado tiene jornales por zona, el usuario podrá elegir cuál
+      // usar desde el selector del paso 3.
+      const zonas = (emp.legajo?.jornalesZona ?? []).map((z) => ({
+        nombre: z.nombre,
+        monto: Number(z.monto),
+        valorHoraExtra: Number(z.valorHoraExtra ?? Number(z.monto) / 8),
+      }));
       setSeleccionados((prev) => [
         ...prev,
         {
@@ -449,6 +462,8 @@ function NuevaCertificacionWizard({
           nombre: emp.nombre,
           jornal: Number(emp.legajo?.jornal ?? 0),
           valorHoraExtra: Number(emp.legajo?.valorHoraExtra ?? 0),
+          zonaNombre: 'Normal',
+          zonasDisponibles: zonas,
           dias: '',
           horasExtras: '',
           descripcion: '',
@@ -844,6 +859,47 @@ function NuevaCertificacionWizard({
                           <X className="h-4 w-4" />
                         </button>
                       </div>
+                      {/* Selector de zona — solo aparece si el operario tiene
+                          jornales por zona cargados (Marcelo 2026-12-17). */}
+                      {s.zonasDisponibles.length > 0 && (
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="text-muted">Zona:</span>
+                          {[
+                            { nombre: 'Normal', monto: 0, valorHoraExtra: 0 },
+                            ...s.zonasDisponibles,
+                          ].map((z) => (
+                            <button
+                              key={z.nombre}
+                              type="button"
+                              onClick={() => {
+                                const origLegajo =
+                                  empleados.find((e) => e.id === s.empleadoId)?.legajo;
+                                const jornalNuevo =
+                                  z.nombre === 'Normal'
+                                    ? Number(origLegajo?.jornal ?? 0)
+                                    : z.monto;
+                                const heNuevo =
+                                  z.nombre === 'Normal'
+                                    ? Number(origLegajo?.valorHoraExtra ?? 0)
+                                    : z.valorHoraExtra;
+                                actualizarEmpleado(s.empleadoId, {
+                                  zonaNombre: z.nombre,
+                                  jornal: jornalNuevo,
+                                  valorHoraExtra: heNuevo,
+                                });
+                              }}
+                              className={`px-2 py-0.5 rounded-full border transition-colors ${
+                                s.zonaNombre === z.nombre
+                                  ? 'bg-primary text-primary-foreground border-primary'
+                                  : 'bg-background text-foreground border-border hover:border-primary/60'
+                              }`}
+                            >
+                              {z.nombre}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-sm">
                         <div className="space-y-1">
                           <Label className="text-xs">Jornal</Label>

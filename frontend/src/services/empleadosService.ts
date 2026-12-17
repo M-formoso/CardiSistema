@@ -12,6 +12,17 @@ export type EmpleadoJornalHistorico = {
   createdAt: string;
 };
 
+export type EmpleadoJornalZona = {
+  id: string;
+  legajoId: string;
+  nombre: string;
+  monto: string;
+  valorHoraExtra?: string | null;
+  moneda: 'ARS' | 'USD';
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type EmpleadoLegajoExtendido = {
   id: string;
   beneficiarioId: string;
@@ -29,6 +40,7 @@ export type EmpleadoLegajoExtendido = {
   empresa?: { id: string; nombre: string } | null;
   categoria?: { id: string; codigo: string; nombre: string; jornal?: string | null } | null;
   historialJornales?: EmpleadoJornalHistorico[];
+  jornalesZona?: EmpleadoJornalZona[];
 };
 
 export type Empleado = {
@@ -121,6 +133,28 @@ export const empleadosService = {
         valorHoraExtra,
       })
     ).data,
+
+  // ===== Jornales por zona =====
+  listarJornalesZona: async (id: string) =>
+    (await apiClient.get<EmpleadoJornalZona[]>(`/empleados/${id}/jornales-zona`)).data,
+  crearJornalZona: async (
+    id: string,
+    input: { nombre: string; monto: number; valorHoraExtra?: number },
+  ) =>
+    (await apiClient.post<EmpleadoJornalZona>(`/empleados/${id}/jornales-zona`, input)).data,
+  actualizarJornalZona: async (
+    id: string,
+    zonaId: string,
+    input: { nombre?: string; monto?: number; valorHoraExtra?: number | null },
+  ) =>
+    (
+      await apiClient.put<EmpleadoJornalZona>(
+        `/empleados/${id}/jornales-zona/${zonaId}`,
+        input,
+      )
+    ).data,
+  eliminarJornalZona: async (id: string, zonaId: string) =>
+    (await apiClient.delete(`/empleados/${id}/jornales-zona/${zonaId}`)).data,
   liquidacionesDe: async (id: string) =>
     (
       await apiClient.get<

@@ -381,6 +381,123 @@ export class EmpleadosService {
     return actualizado;
   }
 
+  // ===== Jornales por zona (reunión Marcelo 2026-12-17) =====
+
+  /** Lista los jornales por zona de un empleado. */
+  async listarJornalesZona(id: string) {
+    const emp = await this.prisma.beneficiario.findUnique({
+      where: { id },
+      include: { legajo: { include: { jornalesZona: { orderBy: { nombre: 'asc' } } } } },
+    });
+    if (!emp || emp.tipo !== TipoBeneficiario.EMPLEADO || !emp.legajo) {
+      throw new NotFoundException('Empleado no encontrado');
+    }
+    return emp.legajo.jornalesZona;
+  }
+
+  /** Crea un jornal por zona (ej. "Interior"). Nombre único por legajo. */
+  async crearJornalZona(
+    id: string,
+    data: { nombre: string; monto: number; valorHoraExtra?: number },
+    userId: string,
+  ) {
+    const emp = await this.prisma.beneficiario.findUnique({
+      where: { id },
+      include: { legajo: true },
+    });
+    if (!emp || emp.tipo !== TipoBeneficiario.EMPLEADO || !emp.legajo) {
+      throw new NotFoundException('Empleado no encontrado');
+    }
+    const nombre = data.nombre.trim();
+    if (!nombre) throw new BadRequestException('El nombre de la zona es obligatorio');
+    try {
+      const creada = await this.prisma.empleadoJornalZona.create({
+        data: {
+          legajoId: emp.legajo.id,
+          nombre,
+          monto: new Prisma.Decimal(data.monto.toFixed(2)),
+          valorHoraExtra:
+            data.valorHoraExtra != null
+              ? new Prisma.Decimal(data.valorHoraExtra.toFixed(2))
+              : deriveHoraExtra(new Prisma.Decimal(data.monto.toFixed(2))),
+        },
+      });
+      void this.audit.registrar({
+        usuarioId: userId,
+        accion: 'CREAR',
+        entidad: 'EmpleadoJornalZona',
+        entidadId: creada.id,
+        observacion: `${nombre} → $${data.monto.toFixed(2)}`,
+      });
+      return creada;
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new BadRequestException(`Ya existe una zona con nombre "${nombre}"`);
+      }
+      throw e;
+    }
+  }
+
+  /** Actualiza monto/HE/nombre de un jornal por zona. */
+  async actualizarJornalZona(
+    id: string,
+    zonaId: string,
+    data: { nombre?: string; monto?: number; valorHoraExtra?: number | null },
+    userId: string,
+  ) {
+    const zona = await this.prisma.empleadoJornalZona.findUnique({
+      where: { id: zonaId },
+      include: { legajo: { include: { beneficiario: true } } },
+    });
+    if (!zona || zona.legajo.beneficiarioId !== id) {
+      throw new NotFoundException('Jornal de zona no encontrado');
+    }
+    const nuevoMonto =
+      data.monto != null ? new Prisma.Decimal(data.monto.toFixed(2)) : zona.monto;
+    const actualizada = await this.prisma.empleadoJornalZona.update({
+      where: { id: zonaId },
+      data: {
+        nombre: data.nombre?.trim() || zona.nombre,
+        monto: nuevoMonto,
+        valorHoraExtra:
+          data.valorHoraExtra === null
+            ? deriveHoraExtra(nuevoMonto)
+            : data.valorHoraExtra != null
+              ? new Prisma.Decimal(data.valorHoraExtra.toFixed(2))
+              : data.monto != null
+                ? deriveHoraExtra(nuevoMonto) // si cambió el monto y no vino HE, recalcular
+                : zona.valorHoraExtra,
+      },
+    });
+    void this.audit.registrar({
+      usuarioId: userId,
+      accion: 'ACTUALIZAR',
+      entidad: 'EmpleadoJornalZona',
+      entidadId: zonaId,
+    });
+    return actualizada;
+  }
+
+  /** Elimina un jornal por zona. */
+  async eliminarJornalZona(id: string, zonaId: string, userId: string) {
+    const zona = await this.prisma.empleadoJornalZona.findUnique({
+      where: { id: zonaId },
+      include: { legajo: { include: { beneficiario: true } } },
+    });
+    if (!zona || zona.legajo.beneficiarioId !== id) {
+      throw new NotFoundException('Jornal de zona no encontrado');
+    }
+    await this.prisma.empleadoJornalZona.delete({ where: { id: zonaId } });
+    void this.audit.registrar({
+      usuarioId: userId,
+      accion: 'ELIMINAR',
+      entidad: 'EmpleadoJornalZona',
+      entidadId: zonaId,
+      observacion: zona.nombre,
+    });
+    return { ok: true };
+  }
+
   async historialJornales(id: string) {
     const emp = await this.prisma.beneficiario.findUnique({
       where: { id },
@@ -580,6 +697,7 @@ export class EmpleadosService {
             empresa: { select: { nombre: true } },
             categoria: { select: { codigo: true, nombre: true } },
             historialJornales: { orderBy: { vigenteDesde: 'desc' }, take: 20 },
+            jornalesZona: { orderBy: { nombre: 'asc' } },
           },
         },
       },

@@ -515,6 +515,7 @@ model EmpleadoLegajo {
   categoria    CategoriaEmpleado? @relation(fields: [categoriaId], references: [id])
 
   historialJornales EmpleadoJornalHistorico[]
+  jornalesZona      EmpleadoJornalZona[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -522,6 +523,29 @@ model EmpleadoLegajo {
   @@index([empresaId])
   @@index([categoriaId])
   @@index([obraActualId])
+}
+
+/// Jornales por zona de un empleado — reunión Marcelo 2026-12-17.
+/// Caso típico: un operario cobra $50.000 en Carlos Paz (jornal normal) y
+/// $90.000 cuando viaja al interior. Cada zona tiene nombre libre, monto y
+/// valor hora extra opcional (si es null, se deriva como monto/8).
+/// El jornal "normal" sigue estando en `EmpleadoLegajo.jornal` — las zonas
+/// son alternativas que el usuario elige al cargar la certificación.
+model EmpleadoJornalZona {
+  id             String   @id @default(uuid())
+  legajoId       String
+  nombre         String   // "Interior", "Zona especial", etc.
+  monto          Decimal  @db.Decimal(14, 2)
+  valorHoraExtra Decimal? @db.Decimal(14, 2)
+  moneda         Moneda   @default(ARS)
+
+  legajo EmpleadoLegajo @relation(fields: [legajoId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([legajoId, nombre])
+  @@index([legajoId])
 }
 
 /// Categoría laboral del empleado (Oficial Capataz, Oficial, Medio Oficial,
