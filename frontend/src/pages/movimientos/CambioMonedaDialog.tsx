@@ -18,6 +18,7 @@ import {
 import { movimientosService } from '@/services/movimientosService';
 import { cajasService } from '@/services/cajasService';
 import { cotizacionesService } from '@/services/cotizacionesService';
+import { hoyContable } from '@cardi/shared';
 
 export function CambioMonedaDialog({
   open,
@@ -28,7 +29,7 @@ export function CambioMonedaDialog({
   onOpenChange: (v: boolean) => void;
   onCreated: () => void;
 }) {
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(() => hoyContable());
   const [origenId, setOrigenId] = useState('');
   const [destinoId, setDestinoId] = useState('');
   const [montoOrigen, setMontoOrigen] = useState('');

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { movimientosService } from '@/services/movimientosService';
 import { cajasService } from '@/services/cajasService';
+import { hoyContable } from '@cardi/shared';
 
 export function TransferirDialog({
   open,
@@ -27,7 +28,7 @@ export function TransferirDialog({
   onOpenChange: (v: boolean) => void;
   onCreated: () => void;
 }) {
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(() => hoyContable());
   const [origenId, setOrigenId] = useState('');
   const [destinoId, setDestinoId] = useState('');
   const [monto, setMonto] = useState('');

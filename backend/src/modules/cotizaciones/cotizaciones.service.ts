@@ -11,6 +11,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { hoyContableDate } from '@cardi/shared';
 
 /**
  * Cotizaciones del dólar.
@@ -99,8 +100,8 @@ export class CotizacionesService {
    */
   async snapshotHoy() {
     const resumen = await this.getBlueHoy();
-    const hoy = new Date();
-    hoy.setUTCHours(0, 0, 0, 0);
+    // Día de Córdoba: a las 22 hs en UTC ya sería mañana.
+    const hoy = hoyContableDate();
     const guardadas: Array<{ fuente: string; compra: number; venta: number }> = [];
     for (const c of resumen.cotizaciones) {
       await this.prisma.cotizacionDolar.upsert({

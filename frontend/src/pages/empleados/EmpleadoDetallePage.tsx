@@ -39,6 +39,7 @@ import { ActualizarJornalDialog } from './ActualizarJornalDialog';
 import { GraficoCobrosSemanales } from './GraficoCobrosSemanales';
 import { obrasService } from '@/services/obrasService';
 import { Iniciales } from '@/components/ui/menu-acciones';
+import { hoyContable, formatearFechaContable } from '@cardi/shared';
 
 export function EmpleadoDetallePage() {
   const { id } = useParams<{ id: string }>();
@@ -468,12 +469,6 @@ function JornalCard({
   );
 }
 
-/** "dd/MM/yyyy" de una fecha contable (@db.Date, llega a medianoche UTC). */
-function formatearFechaContable(iso: string) {
-  const [y, m, d] = iso.slice(0, 10).split('-');
-  return `${d}/${m}/${y}`;
-}
-
 type DatoLegajo = {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
@@ -536,7 +531,7 @@ function NuevoPrestamoDialog({
   onSaved: () => void;
 }) {
   const [monto, setMonto] = useState('');
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(() => hoyContable());
   const [cantidadCuotas, setCantidadCuotas] = useState('');
   const [observaciones, setObservaciones] = useState('');
 

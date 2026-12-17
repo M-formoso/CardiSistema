@@ -21,6 +21,7 @@ import { cajasService } from '@/services/cajasService';
 import { obrasService } from '@/services/obrasService';
 import { categoriasService } from '@/services/categoriasService';
 import { OrigenPicker } from '@/components/OrigenPicker';
+import { hoyContable } from '@cardi/shared';
 
 export function NuevoIngresoDialog({
   open,
@@ -31,7 +32,7 @@ export function NuevoIngresoDialog({
   onOpenChange: (v: boolean) => void;
   onCreated: () => void;
 }) {
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(() => hoyContable());
   const [cajaId, setCajaId] = useState('');
   const [monto, setMonto] = useState('');
   const [medioPago, setMedioPago] = useState<MedioPago>('EFECTIVO');

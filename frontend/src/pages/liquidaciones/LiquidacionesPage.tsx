@@ -23,6 +23,7 @@ import {
 } from '@/services/liquidacionesService';
 import { obrasService } from '@/services/obrasService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { hoyContable, lunesDeSemana, sumarDias } from '@cardi/shared';
 
 const ESTADO_VARIANTE: Record<EstadoLiquidacion, 'default' | 'success' | 'warning' | 'muted'> = {
   BORRADOR: 'muted',
@@ -194,13 +195,9 @@ function NuevaLiquidacionDialog({
   obras: Array<{ id: string; nombre: string }>;
   onCreated: () => void;
 }) {
-  const [inicio, setInicio] = useState(() => mondayOfWeek(new Date()).toISOString().slice(0, 10));
+  const [inicio, setInicio] = useState(() => lunesDeSemana(hoyContable()));
   // Reunión Dani 2/12: semana laboral de obra es lunes a viernes, no domingo.
-  const [fin, setFin] = useState(() => {
-    const m = mondayOfWeek(new Date());
-    m.setDate(m.getDate() + 4);
-    return m.toISOString().slice(0, 10);
-  });
+  const [fin, setFin] = useState(() => sumarDias(lunesDeSemana(hoyContable()), 4));
   const [obraId, setObraId] = useState('');
 
   const m = useMutation({
@@ -280,11 +277,3 @@ function NuevaLiquidacionDialog({
   );
 }
 
-function mondayOfWeek(d: Date): Date {
-  const date = new Date(d);
-  const day = date.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  date.setDate(date.getDate() + diff);
-  date.setHours(0, 0, 0, 0);
-  return date;
-}

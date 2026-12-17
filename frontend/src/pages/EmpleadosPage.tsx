@@ -34,6 +34,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { GestionCategoriasDialog } from '@/pages/empleados/GestionCategoriasDialog';
 import { GestionEmpresasDialog } from '@/pages/empleados/GestionEmpresasDialog';
 import { ActualizarJornalDialog } from '@/pages/empleados/ActualizarJornalDialog';
+import { hoyContable } from '@cardi/shared';
 
 export function EmpleadosPage() {
   const qc = useQueryClient();
@@ -398,7 +399,7 @@ function EmpleadoDialog({
     empleado?.legajo?.situacionFiscal ?? 'NEGRO',
   );
   const [fechaIngreso, setFechaIngreso] = useState(
-    empleado?.legajo?.fechaIngreso?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+    empleado?.legajo?.fechaIngreso?.slice(0, 10) ?? hoyContable(),
   );
   const [jornal, setJornal] = useState(empleado?.legajo?.jornal ?? '');
   const [obraActualId, setObraActualId] = useState(empleado?.legajo?.obraActualId ?? '');

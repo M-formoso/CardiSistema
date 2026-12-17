@@ -9,7 +9,7 @@ import {
   TipoMovimiento,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { arsAUsd, repartirMonto, usdAArs } from '@cardi/shared';
+import { arsAUsd, hoyContableDate, repartirMonto, usdAArs } from '@cardi/shared';
 import { assertTransition } from '../../common/state-machines';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -87,7 +87,7 @@ export class ContratosCuotasService {
         dto.montoTotal,
         Array.from({ length: dto.cantidadCuotas }, () => ({ obraId: 'x', porcentaje })),
       );
-      const hoy = new Date();
+      const hoy = hoyContableDate();
       cuotasData = partes.map((p, idx) => ({
         numero: idx + 1,
         monto: Number(p.monto.toString()),
@@ -234,8 +234,9 @@ export class ContratosCuotasService {
   }
 }
 
+/** Suma meses a una fecha contable (medianoche UTC) sin pasar por la zona local. */
 function addMonths(d: Date, months: number): Date {
   const r = new Date(d);
-  r.setMonth(r.getMonth() + months);
+  r.setUTCMonth(r.getUTCMonth() + months);
   return r;
 }

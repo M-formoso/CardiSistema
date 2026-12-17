@@ -15,7 +15,7 @@ import type {
   UpdateEmpleadoDto,
 } from './dto/empleados.dto';
 import { cargarEmpleadosIniciales } from './empleados-seed';
-import { calcularValorHoraExtra } from '@cardi/shared';
+import { calcularValorHoraExtra, formatearFechaContable, hoyContableDate, ZONA_HORARIA } from '@cardi/shared';
 
 /**
  * Devuelve el `valorHoraExtra` como Prisma.Decimal a partir del jornal.
@@ -131,7 +131,7 @@ export class EmpleadosService {
   }
 
   async create(dto: CreateEmpleadoDto, userId: string) {
-    const hoy = new Date();
+    const hoy = hoyContableDate();
 
     // Si se asigna una categoría y no viene jornal propio, se hereda.
     // `valorHoraExtra` se deriva siempre del jornal (jornal/8), ignorando el DTO.
@@ -613,7 +613,7 @@ export class EmpleadosService {
       .fontSize(7.5)
       .fillColor(MUTED)
       .text(
-        `Generado el ${new Date().toLocaleString('es-AR')} · ${empleados.length} empleado${empleados.length === 1 ? '' : 's'}`,
+        `Generado el ${new Date().toLocaleString('es-AR', { timeZone: ZONA_HORARIA })} · ${empleados.length} empleado${empleados.length === 1 ? '' : 's'}`,
         65,
         43,
       );
@@ -747,7 +747,7 @@ export class EmpleadosService {
     doc
       .fontSize(8)
       .fillColor(MUTED)
-      .text(`Generada el ${new Date().toLocaleString('es-AR')}`, 80, 54);
+      .text(`Generada el ${new Date().toLocaleString('es-AR', { timeZone: ZONA_HORARIA })}`, 80, 54);
     doc.moveTo(40, 72).lineTo(doc.page.width - 40, 72).strokeColor(PRIMARY).lineWidth(1).stroke();
 
     // Nombre grande
@@ -755,7 +755,7 @@ export class EmpleadosService {
 
     const l = emp.legajo;
     const fmtFecha = (d: Date | null | undefined): string =>
-      d ? new Date(d).toLocaleDateString('es-AR') : '—';
+      d ? formatearFechaContable(d) : '—';
     const fmtMonto = (v: Prisma.Decimal | null | undefined): string =>
       v ? '$ ' + Number(v).toLocaleString('es-AR') : '—';
 

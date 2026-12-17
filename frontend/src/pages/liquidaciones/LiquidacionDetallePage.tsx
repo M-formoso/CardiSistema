@@ -43,6 +43,7 @@ import { prestamosEmpleadosService } from '@/services/prestamosEmpleadosService'
 import { obrasService } from '@/services/obrasService';
 import { cajasService } from '@/services/cajasService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { hoyContable } from '@cardi/shared';
 
 const ESTADO_VARIANTE: Record<EstadoLiquidacion, 'default' | 'success' | 'warning' | 'muted'> = {
   BORRADOR: 'muted',
@@ -977,7 +978,7 @@ function PagarDialog({
   const [medioPago, setMedioPago] = useState<
     'EFECTIVO' | 'TRANSFERENCIA' | 'CHEQUE_PROPIO' | 'CHEQUE_TERCERO'
   >('EFECTIVO');
-  const [fechaPago, setFechaPago] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fechaPago, setFechaPago] = useState(() => hoyContable());
   const [monto, setMonto] = useState<string>(saldoPendiente.toFixed(2));
   const [observaciones, setObservaciones] = useState('');
   const [resultado, setResultado] = useState<PagoResultado | null>(null);

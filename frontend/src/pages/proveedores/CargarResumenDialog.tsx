@@ -19,6 +19,7 @@ import {
 import { proveedoresService } from '@/services/proveedoresService';
 import { obrasService } from '@/services/obrasService';
 import { formatearMonto } from '@/lib/formatters';
+import { hoyContable } from '@cardi/shared';
 
 type Linea = { obraId: string; monto: string };
 
@@ -35,7 +36,7 @@ export function CargarResumenDialog({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(() => hoyContable());
   const [observaciones, setObservaciones] = useState('');
   const [lineas, setLineas] = useState<Linea[]>([{ obraId: '', monto: '' }]);
 

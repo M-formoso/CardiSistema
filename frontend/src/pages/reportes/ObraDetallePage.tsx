@@ -39,6 +39,7 @@ import {
   type GastoPorCategoria,
 } from '@/services/reportesService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { hoyContable } from '@cardi/shared';
 
 // Paleta de colores para los gráficos, basada en la identidad Cardi
 const COLORES = [
@@ -58,7 +59,7 @@ export function ObraDetallePage() {
   const { id = '' } = useParams<{ id: string }>();
   const [params, setParams] = useSearchParams();
   const desde = params.get('desde') ?? '2026-01-01';
-  const hasta = params.get('hasta') ?? new Date().toISOString().slice(0, 10);
+  const hasta = params.get('hasta') ?? hoyContable();
   const qc = useQueryClient();
 
   const setDesde = (v: string) => setParams((p) => { p.set('desde', v); return p; }, { replace: true });

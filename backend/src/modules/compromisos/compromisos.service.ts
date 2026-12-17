@@ -10,7 +10,7 @@ import {
   TipoMovimiento,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { arsAUsd, usdAArs } from '@cardi/shared';
+import { arsAUsd, fechaContableADate, hoyContable, hoyContableDate, sumarDias, usdAArs } from '@cardi/shared';
 import { assertTransition } from '../../common/state-machines';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -127,9 +127,9 @@ export class CompromisosService {
    * Idempotente: si ya existe un compromiso para ese vencimiento y mes, no lo duplica.
    */
   async generarMes(mes?: number, anio?: number, userId?: string) {
-    const hoy = new Date();
-    const m = mes ?? hoy.getMonth() + 1;
-    const a = anio ?? hoy.getFullYear();
+    const [anioHoy, mesHoy] = hoyContable().split('-').map(Number);
+    const m = mes ?? mesHoy;
+    const a = anio ?? anioHoy;
     const vencimientos = await this.prisma.vencimientoRecurrente.findMany({
       where: { activo: true },
     });
@@ -287,9 +287,10 @@ export class CompromisosService {
   // =============== PROYECCIÓN ===============
 
   async proyeccion(diasAdelante = 30) {
-    const hoy = new Date();
-    const hasta = new Date(hoy);
-    hasta.setDate(hasta.getDate() + diasAdelante);
+    // Desde hoy (incluido) en Córdoba; con new Date() quedaban afuera los
+    // vencimientos del día porque se guardan a medianoche.
+    const hoy = hoyContableDate();
+    const hasta = fechaContableADate(sumarDias(hoyContable(), diasAdelante));
     const pendientes = await this.prisma.compromisoPago.findMany({
       where: {
         estado: EstadoCompromiso.PENDIENTE,

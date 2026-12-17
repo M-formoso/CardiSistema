@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/apiClient';
+import { hoyContable } from '@cardi/shared';
 
 export type GastoPorObra = {
   obraId: string;
@@ -132,7 +133,7 @@ export const reportesService = {
       params,
       responseType: 'blob',
     });
-    this.triggerDownload(res.data as Blob, `gasto-por-obra-${hoyIso()}.xlsx`);
+    this.triggerDownload(res.data as Blob, `gasto-por-obra-${hoyContable()}.xlsx`);
   },
 
   async downloadMovimientosExcel(params: FiltrosExportMovimientos = {}) {
@@ -140,7 +141,7 @@ export const reportesService = {
       params,
       responseType: 'blob',
     });
-    this.triggerDownload(res.data as Blob, `movimientos-${hoyIso()}.xlsx`);
+    this.triggerDownload(res.data as Blob, `movimientos-${hoyContable()}.xlsx`);
   },
 
   triggerDownload(blob: Blob, filename: string) {
@@ -154,7 +155,3 @@ export const reportesService = {
     URL.revokeObjectURL(url);
   },
 };
-
-function hoyIso() {
-  return new Date().toISOString().slice(0, 10);
-}

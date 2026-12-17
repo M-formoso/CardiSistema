@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { diaDeSemana, fechaContable, formatearFechaContable, hoyContable, sumarDias } from '@cardi/shared';
 import { formatearMonto } from '@/lib/formatters';
 import type { Movimiento } from '@/services/movimientosService';
 import type { Seleccion } from './useSeleccion';
@@ -9,16 +10,12 @@ const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
 /** "Hoy", "Ayer" o "mié 10/12" (la fecha del movimiento es un día contable). */
 function etiquetaDia(iso: string): string {
-  const dia = iso.slice(0, 10);
-  const hoy = new Date();
-  const hoyIso = hoy.toLocaleDateString('sv-SE');
-  const ayer = new Date(hoy.getTime() - 86_400_000).toLocaleDateString('sv-SE');
-  if (dia === hoyIso) return 'Hoy';
-  if (dia === ayer) return 'Ayer';
-  const [y, m, d] = dia.split('-').map(Number);
-  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  const anio = String(y) === hoyIso.slice(0, 4) ? '' : `/${String(y).slice(2)}`;
-  return `${DIAS[dow]} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}${anio}`;
+  const dia = fechaContable(iso);
+  const hoy = hoyContable();
+  if (dia === hoy) return 'Hoy';
+  if (dia === sumarDias(hoy, -1)) return 'Ayer';
+  const anio = dia.slice(0, 4) === hoy.slice(0, 4) ? '' : `/${dia.slice(2, 4)}`;
+  return `${DIAS[diaDeSemana(dia)]} ${formatearFechaContable(dia, false)}${anio}`;
 }
 
 /**

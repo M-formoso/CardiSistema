@@ -19,6 +19,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cajasService, type Caja, type SaldoCaja } from '@/services/cajasService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { hoyContable } from '@cardi/shared';
 
 /**
  * Modal con CRUD completo de cuentas/cajas + ajuste manual del saldo con
@@ -246,7 +247,7 @@ function FormCuenta({
   const [moneda, setMoneda] = useState<Caja['moneda']>(caja?.moneda ?? 'ARS');
   const [saldoInicial, setSaldoInicial] = useState(caja?.saldoInicial ?? '0');
   const [fechaSaldoInicial, setFechaSaldoInicial] = useState(
-    caja?.fechaSaldoInicial?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+    caja?.fechaSaldoInicial?.slice(0, 10) ?? hoyContable(),
   );
 
   const m = useMutation({

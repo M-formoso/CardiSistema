@@ -9,7 +9,7 @@ import PDFDocument from 'pdfkit';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Moneda, Recibo, TipoConceptoLiquidacion } from '@prisma/client';
-import { formatearMonto } from '@cardi/shared';
+import { formatearFechaContable, formatearMonto } from '@cardi/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** Mismo mapa que el service de liquidaciones; duplicado para no acoplar. */
@@ -456,7 +456,7 @@ export class RecibosService {
   }
 
   private formatDate(d: Date): string {
-    return new Date(d).toLocaleDateString('es-AR');
+    return formatearFechaContable(d);
   }
 
   private renderPdf(
@@ -494,7 +494,7 @@ export class RecibosService {
           .fontSize(10)
           .fillColor('#666')
           .text(
-            `Fecha: ${new Date(recibo.fecha).toLocaleDateString('es-AR')}`,
+            `Fecha: ${formatearFechaContable(recibo.fecha)}`,
             400,
             92,
             { align: 'right' },

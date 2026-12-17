@@ -12,6 +12,7 @@ import {
   type EstadoCheque,
 } from '@/services/chequesService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { fechaContableADate, hoyContable } from '@cardi/shared';
 
 const SIGUIENTES_ESTADOS: Record<EstadoCheque, EstadoCheque[]> = {
   EN_CARTERA: ['ENTREGADO', 'DEPOSITADO', 'ANULADO'],
@@ -242,13 +243,11 @@ type Grupo = {
 };
 
 function agruparPorVencimiento(cheques: Cheque[]): Grupo[] {
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const diasHasta = (iso: string) => {
-    const d = new Date(iso);
-    d.setHours(0, 0, 0, 0);
-    return (d.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24);
-  };
+  // Días entre hoy (en Córdoba) y la fecha de pago, contando días de
+  // calendario: un cheque que vence hoy da 0 ("al día"), no -1.
+  const hoy = fechaContableADate(hoyContable()).getTime();
+  const diasHasta = (iso: string) =>
+    Math.round((fechaContableADate(iso).getTime() - hoy) / 86_400_000);
 
   const pendientes = cheques.filter(
     (c) => c.estado === 'EN_CARTERA' || c.estado === 'EMITIDO' || c.estado === 'ENTREGADO',

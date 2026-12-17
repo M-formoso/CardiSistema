@@ -29,6 +29,7 @@ import { categoriasService, type Categoria } from '@/services/categoriasService'
 import { chequesService } from '@/services/chequesService';
 import { vehiculosService } from '@/services/vehiculosService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { hoyContable } from '@cardi/shared';
 
 type Linea = { obraId: string; monto: string };
 type LineaVehiculo = { vehiculoId: string; monto: string };
@@ -97,7 +98,7 @@ export function NuevoEgresoDialog({
 }) {
   const qc = useQueryClient();
   const [nuevaCatOpen, setNuevaCatOpen] = useState(false);
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(() => hoyContable());
   const [cajaId, setCajaId] = useState(cajaInicialId ?? '');
   const [monto, setMonto] = useState('');
   const [medioPago, setMedioPago] = useState<MedioPago>('EFECTIVO');

@@ -24,6 +24,7 @@ import { OrigenPicker } from '@/components/OrigenPicker';
 import { cajasService } from '@/services/cajasService';
 import { obrasService } from '@/services/obrasService';
 import { cn } from '@/lib/utils';
+import { hoyContable } from '@cardi/shared';
 
 // Bancos argentinos más usados. El input tiene autocompletado: las sugerencias
 // aparecen SOLO cuando el usuario empieza a tipear (no hay chevron ni lista
@@ -58,8 +59,8 @@ export function NuevoChequeDialog({
   const [cuit, setCuit] = useState('');
   const [monto, setMonto] = useState('');
   const [moneda, setMoneda] = useState<'ARS' | 'USD'>('ARS');
-  const [fechaEmision, setFechaEmision] = useState(() => new Date().toISOString().slice(0, 10));
-  const [fechaPago, setFechaPago] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fechaEmision, setFechaEmision] = useState(() => hoyContable());
+  const [fechaPago, setFechaPago] = useState(() => hoyContable());
   const [empresaId, setEmpresaId] = useState('');
   const [cajaIngresoId, setCajaIngresoId] = useState('');
   const [obraIngresoId, setObraIngresoId] = useState('');

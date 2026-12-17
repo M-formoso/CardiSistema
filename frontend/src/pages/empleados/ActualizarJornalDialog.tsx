@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/table';
 import { empleadosService } from '@/services/empleadosService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { hoyContable } from '@cardi/shared';
 
 /**
  * Dialog "Jornales y actualizaciones" — editar jornal + hora extra +
@@ -47,7 +48,7 @@ export function ActualizarJornalDialog({
 }) {
   const [jornal, setJornal] = useState(jornalActual ?? '');
   const [vigenteDesde, setVigenteDesde] = useState(() =>
-    new Date().toISOString().slice(0, 10),
+    hoyContable(),
   );
   const [motivo, setMotivo] = useState('');
   // Hora extra: por defecto se calcula como jornal/8. Si el operario ya tenía

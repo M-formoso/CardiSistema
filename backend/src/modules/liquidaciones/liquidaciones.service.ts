@@ -12,7 +12,7 @@ import {
   TipoMovimiento,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { arsAUsd, usdAArs } from '@cardi/shared';
+import { arsAUsd, hoyContableDate, usdAArs } from '@cardi/shared';
 import { assertTransition } from '../../common/state-machines';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -265,7 +265,7 @@ export class LiquidacionesService {
           const nuevoPrestamo = await tx.prestamoEmpleado.create({
             data: {
               beneficiarioId: dto.beneficiarioId,
-              fecha: new Date(),
+              fecha: hoyContableDate(),
               monto: montoBruto,
               saldoPendiente: montoBruto,
               cantidadCuotas: c.cantidadCuotas ?? null,

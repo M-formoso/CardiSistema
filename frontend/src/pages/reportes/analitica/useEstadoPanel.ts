@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { DIMENSIONES, FILTROS_VACIOS, type Dimension, type Filtros, type Moneda } from './agregaciones';
+import { hoyContable } from '@cardi/shared';
 
 /** Inicio de los datos del sistema (la migración arranca el 01/01/2026). */
 export const INICIO_DATOS = '2026-01-01';
@@ -16,9 +17,9 @@ const PARAM: Record<Dimension, string> = {
   cliente: 'cli',
 };
 
+/** Hoy en Córdoba ("YYYY-MM-DD"), sin depender de la zona del navegador. */
 export function hoyIso(): string {
-  // sv-SE da YYYY-MM-DD en la zona horaria local
-  return new Date().toLocaleDateString('sv-SE');
+  return hoyContable();
 }
 
 export type Preset = 'mes' | 'mesAnterior' | 'tresMeses' | 'anio' | 'doceMeses' | 'todo';

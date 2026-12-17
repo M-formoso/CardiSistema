@@ -27,6 +27,7 @@ import { beneficiariosService } from '@/services/beneficiariosService';
 import { categoriasService } from '@/services/categoriasService';
 import { cajasService } from '@/services/cajasService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { hoyContable } from '@cardi/shared';
 
 export function CompromisosPage() {
   const qc = useQueryClient();
@@ -431,7 +432,7 @@ function PagarCompromisoDialog({
   const [cajaId, setCajaId] = useState('');
   const [monto, setMonto] = useState(compromiso.montoEstimado);
   const [medioPago, setMedioPago] = useState<'EFECTIVO' | 'TRANSFERENCIA' | 'CHEQUE_PROPIO' | 'CHEQUE_TERCERO'>('TRANSFERENCIA');
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(() => hoyContable());
 
   const { data: cajas = [] } = useQuery({
     queryKey: ['cajas', 'activas'],

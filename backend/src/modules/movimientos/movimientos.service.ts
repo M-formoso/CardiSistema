@@ -22,7 +22,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Writable } from 'node:stream';
 import PDFDocument from 'pdfkit';
-import { arsAUsd, formatearMonto, repartirMonto, usdAArs } from '@cardi/shared';
+import { arsAUsd, formatearFechaContable, formatearMonto, hoyContableDate, repartirMonto, usdAArs, ZONA_HORARIA } from '@cardi/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CotizacionesService } from '../cotizaciones/cotizaciones.service';
@@ -660,7 +660,8 @@ export class MovimientosService {
       const reversa = await tx.movimiento.create({
         data: {
           tipo: tipoReversa,
-          fecha: new Date(),
+          // La reversa lleva la fecha de hoy en Córdoba (no la de UTC).
+          fecha: hoyContableDate(),
           cajaId: original.cajaId,
           moneda: original.moneda,
           monto: original.monto,
@@ -957,9 +958,9 @@ export class MovimientosService {
     if (beneficiario) filtrosLegibles.push(['Proveedor/Origen', beneficiario.nombre]);
     if (filtros.estado) filtrosLegibles.push(['Estado', filtros.estado]);
     if (filtros.desde)
-      filtrosLegibles.push(['Desde', new Date(filtros.desde).toLocaleDateString('es-AR')]);
+      filtrosLegibles.push(['Desde', formatearFechaContable(filtros.desde)]);
     if (filtros.hasta)
-      filtrosLegibles.push(['Hasta', new Date(filtros.hasta).toLocaleDateString('es-AR')]);
+      filtrosLegibles.push(['Hasta', formatearFechaContable(filtros.hasta)]);
     if (filtros.q) filtrosLegibles.push(['Texto', filtros.q]);
     if (filtrosLegibles.length === 0)
       filtrosLegibles.push(['Período', 'Todos los movimientos sin filtrar']);
@@ -1000,7 +1001,7 @@ export class MovimientosService {
     doc
       .fontSize(7.5)
       .fillColor(MUTED)
-      .text(`Generado el ${new Date().toLocaleString('es-AR')}`, 65, 43);
+      .text(`Generado el ${new Date().toLocaleString('es-AR', { timeZone: ZONA_HORARIA })}`, 65, 43);
     // Línea con más distancia del logo
     doc.moveTo(30, 60).lineTo(doc.page.width - 30, 60).strokeColor(PRIMARY).lineWidth(1).stroke();
 
@@ -1084,7 +1085,7 @@ export class MovimientosService {
 
       const opts = { lineBreak: false };
       doc.fillColor(TEXT);
-      doc.text(new Date(mov.fecha).toLocaleDateString('es-AR'), 30, y, { width: 50, ...opts });
+      doc.text(formatearFechaContable(mov.fecha), 30, y, { width: 50, ...opts });
       doc.fillColor(color).text(mov.tipo, 85, y, { width: 40, ...opts });
       doc.fillColor(TEXT).text(truncar(mov.caja.nombre, 75), 130, y, { width: 75, ...opts });
       doc.fillColor(color).text(formatearMonto(mov.monto.toString(), mov.moneda), 210, y, {
@@ -1203,7 +1204,7 @@ export class MovimientosService {
     doc
       .fontSize(11)
       .fillColor(TEXT)
-      .text(new Date(mov.fecha).toLocaleDateString('es-AR'), 88, yMeta - 1);
+      .text(formatearFechaContable(mov.fecha), 88, yMeta - 1);
 
     doc.fontSize(10).fillColor(MUTED).text('Caja:', 250, yMeta);
     doc.fontSize(11).fillColor(TEXT).text(mov.caja?.nombre ?? '—', 283, yMeta - 1);
@@ -1312,7 +1313,7 @@ export class MovimientosService {
       .text(
         `Creado${mov.createdBy ? ` por ${mov.createdBy.nombre}` : ''} el ${new Date(
           mov.createdAt,
-        ).toLocaleString('es-AR')}`,
+        ).toLocaleString('es-AR', { timeZone: ZONA_HORARIA })}`,
         50,
         yPie + 8,
       );
@@ -1324,7 +1325,7 @@ export class MovimientosService {
         .text(
           `Anulado${mov.anuladoPor ? ` por ${mov.anuladoPor.nombre}` : ''} el ${new Date(
             mov.anuladoAt,
-          ).toLocaleString('es-AR')}${mov.motivoAnulacion ? ` · ${mov.motivoAnulacion}` : ''}`,
+          ).toLocaleString('es-AR', { timeZone: ZONA_HORARIA })}${mov.motivoAnulacion ? ` · ${mov.motivoAnulacion}` : ''}`,
           50,
           yPieExtra,
         );
@@ -1334,7 +1335,7 @@ export class MovimientosService {
       .fontSize(8)
       .fillColor('#9CA3AF')
       .text(
-        `Sistema Cardi · emitido ${new Date().toLocaleString('es-AR')}`,
+        `Sistema Cardi · emitido ${new Date().toLocaleString('es-AR', { timeZone: ZONA_HORARIA })}`,
         50,
         yPieExtra + 4,
         { align: 'center', width: anchoContenido },

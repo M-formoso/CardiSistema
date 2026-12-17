@@ -20,6 +20,7 @@ import { movimientosService, type MedioPago } from '@/services/movimientosServic
 import { cajasService } from '@/services/cajasService';
 import { obrasService } from '@/services/obrasService';
 import { categoriasService } from '@/services/categoriasService';
+import { hoyContable } from '@cardi/shared';
 
 /**
  * Dialog chico para cargar un retiro de dueño/socio.
@@ -38,7 +39,7 @@ export function RetiroDuenoDialog({
   onOpenChange: (v: boolean) => void;
   onCreated: () => void;
 }) {
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(() => hoyContable());
   const [cajaId, setCajaId] = useState('');
   const [monto, setMonto] = useState('');
   const [medioPago, setMedioPago] = useState<MedioPago>('EFECTIVO');
@@ -107,7 +108,7 @@ export function RetiroDuenoDialog({
     setObraId('');
     setDescripcion('');
     setMedioPago('EFECTIVO');
-    setFecha(new Date().toISOString().slice(0, 10));
+    setFecha(hoyContable());
   }
 
   const cajaSel = cajas.find((c) => c.id === cajaId);

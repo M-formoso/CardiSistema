@@ -13,7 +13,7 @@ import {
   TipoCheque,
   TipoMovimiento,
 } from '@prisma/client';
-import { arsAUsd, usdAArs } from '@cardi/shared';
+import { arsAUsd, hoyContableDate, usdAArs } from '@cardi/shared';
 import { assertTransition } from '../../common/state-machines';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -334,7 +334,7 @@ export class ChequesService {
           await tx.movimiento.create({
             data: {
               tipo: TipoMovimiento.EGRESO,
-              fecha: new Date(),
+              fecha: hoyContableDate(),
               cajaId: ing.cajaId,
               moneda: ing.moneda,
               monto: ing.monto,

@@ -29,7 +29,7 @@ import { empleadosService, type Empleado } from '@/services/empleadosService';
 import { categoriasService } from '@/services/categoriasService';
 import { obrasService } from '@/services/obrasService';
 import { prestamosEmpleadosService } from '@/services/prestamosEmpleadosService';
-import { calcularSubtotalLiquidacionEmpleado } from '@cardi/shared';
+import { calcularSubtotalLiquidacionEmpleado, formatearFechaContable, hoyContable, lunesDeSemana, sumarDias } from '@cardi/shared';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
 import { usePagination } from '@/lib/usePagination';
 import { Pagination } from '@/components/ui/pagination';
@@ -41,13 +41,6 @@ const ESTADO_VARIANTE: Record<EstadoLiquidacion, 'default' | 'success' | 'warnin
   PAGADA: 'success',
   CERRADA: 'success', // obsoleto, se muestra igual que Pagada
 };
-
-/** "dd/MM" o "dd/MM/yyyy" de una fecha contable (@db.Date llega a medianoche
- *  UTC; formatearFecha la corre un día para atrás en Argentina). */
-function fechaContable(iso: string, conAnio = true) {
-  const [y, m, d] = iso.slice(0, 10).split('-');
-  return conAnio ? `${d}/${m}/${y}` : `${d}/${m}`;
-}
 
 const ESTADO_LABEL: Record<EstadoLiquidacion, string> = {
   BORRADOR: 'Borrador',
@@ -243,7 +236,7 @@ export function CertificacionesPage() {
                 >
                   <TableCell>
                     <div className="font-medium whitespace-nowrap">
-                      {fechaContable(l.semanaInicio, false)} al {fechaContable(l.semanaFin)}
+                      {formatearFechaContable(l.semanaInicio, false)} al {formatearFechaContable(l.semanaFin)}
                     </div>
                   </TableCell>
                   <TableCell>{l.obra?.nombre ?? '—'}</TableCell>
@@ -430,17 +423,11 @@ function NuevaCertificacionWizard({
   const qc = useQueryClient();
   const [modoSubcontratista, setModoSubcontratista] = useState(false);
   const [obraId, setObraId] = useState('');
-  const [semanaInicio, setSemanaInicio] = useState(() =>
-    mondayOfWeek(new Date()).toISOString().slice(0, 10),
-  );
+  const [semanaInicio, setSemanaInicio] = useState(() => lunesDeSemana(hoyContable()));
   // Reunión Dani 2/12: por defecto la semana termina el VIERNES (día 4
   // contando desde lunes=0), no el domingo. En obra la semana laboral es
   // de lunes a viernes.
-  const [semanaFin, setSemanaFin] = useState(() => {
-    const m = mondayOfWeek(new Date());
-    m.setDate(m.getDate() + 4);
-    return m.toISOString().slice(0, 10);
-  });
+  const [semanaFin, setSemanaFin] = useState(() => sumarDias(lunesDeSemana(hoyContable()), 4));
   const [seleccionados, setSeleccionados] = useState<EmpleadoCargado[]>([]);
   // F1 (reunión Marcelo 2026-12-17): editar jornal del operario desde el
   // propio wizard, sin salir a la ficha del empleado.
@@ -763,19 +750,14 @@ function NuevaCertificacionWizard({
   });
 
   const obraNombre = obras.find((o) => o.id === obraId)?.nombre;
+  const lunesDe = (offsetSemanas: number) =>
+    sumarDias(lunesDeSemana(hoyContable()), offsetSemanas * 7);
   const fijarSemana = (offsetSemanas: number) => {
-    const lunes = mondayOfWeek(new Date());
-    lunes.setDate(lunes.getDate() + offsetSemanas * 7);
-    const viernes = new Date(lunes);
-    viernes.setDate(viernes.getDate() + 4);
-    setSemanaInicio(lunes.toISOString().slice(0, 10));
-    setSemanaFin(viernes.toISOString().slice(0, 10));
+    const lunes = lunesDe(offsetSemanas);
+    setSemanaInicio(lunes);
+    setSemanaFin(sumarDias(lunes, 4));
   };
-  const semanaActual = (offset: number) => {
-    const l = mondayOfWeek(new Date());
-    l.setDate(l.getDate() + offset * 7);
-    return l.toISOString().slice(0, 10) === semanaInicio;
-  };
+  const semanaActual = (offset: number) => lunesDe(offset) === semanaInicio;
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
@@ -1301,8 +1283,8 @@ function NuevaCertificacionWizard({
           <div className="flex-1 min-w-0">
             <div className="text-xs text-muted truncate">
               {seleccionados.length} persona{seleccionados.length === 1 ? '' : 's'} ·{' '}
-              {obraNombre ?? 'sin obra elegida'} · {fechaContable(semanaInicio, false)} al{' '}
-              {fechaContable(semanaFin)}
+              {obraNombre ?? 'sin obra elegida'} · {formatearFechaContable(semanaInicio, false)} al{' '}
+              {formatearFechaContable(semanaFin)}
             </div>
             <div className="text-lg leading-tight">
               Total a pagar{' '}
@@ -1349,15 +1331,6 @@ function NuevaCertificacionWizard({
       )}
     </Dialog>
   );
-}
-
-function mondayOfWeek(d: Date): Date {
-  const date = new Date(d);
-  const day = date.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  date.setDate(date.getDate() + diff);
-  date.setHours(0, 0, 0, 0);
-  return date;
 }
 
 /**

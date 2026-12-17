@@ -16,7 +16,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { movimientosService, type Movimiento } from '@/services/movimientosService';
-import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { formatearFecha, formatearFechaHora, formatearMonto } from '@/lib/formatters';
 import { useAuthStore } from '@/stores/authStore';
 
 const ESTADO_VARIANTE: Record<Movimiento['estado'], 'default' | 'success' | 'warning' | 'muted' | 'danger'> = {
@@ -231,14 +231,14 @@ export function MovimientoDetalleDialog({
             <section className="text-[11px] text-muted border-t border-border pt-3">
               <div>
                 Creado{mov.createdBy ? ` por ${mov.createdBy.nombre}` : ''} el{' '}
-                {new Date(mov.createdAt).toLocaleString('es-AR')}
+                {formatearFechaHora(mov.createdAt)}
               </div>
               {mov.estado === 'ANULADO' && mov.anuladoAt && (
                 <div className="text-danger mt-1 flex items-start gap-1">
                   <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                   <div>
                     Anulado{mov.anuladoPor ? ` por ${mov.anuladoPor.nombre}` : ''} el{' '}
-                    {new Date(mov.anuladoAt).toLocaleString('es-AR')}
+                    {formatearFechaHora(mov.anuladoAt)}
                     {mov.motivoAnulacion && (
                       <div className="italic">Motivo: {mov.motivoAnulacion}</div>
                     )}
