@@ -145,9 +145,17 @@ export class MovimientosService {
     // dos a la vez. El DTO.refine garantiza que haya al menos uno.
     const imputarAVehiculos = !!dto.vehiculos && dto.vehiculos.length > 0;
 
+    // Reunión Marcelo 2026-12-17: si no viene imputación (y no es a vehículos),
+    // el egreso va por defecto a la obra "General". El usuario puede haberle
+    // elegido una obra concreta en la UI; si no, caemos acá.
+    const imputacionesInput = dto.imputaciones ?? [];
+    const imputacionesEfectivas = imputacionesInput.length === 0 && !imputarAVehiculos
+      ? await this.imputacionAObraGeneral(dto.monto)
+      : imputacionesInput;
+
     const imputaciones = imputarAVehiculos
       ? []
-      : repartirMonto(dto.monto, dto.imputaciones ?? []);
+      : repartirMonto(dto.monto, imputacionesEfectivas);
     if (imputaciones.length > 0) {
       await this.validarObrasActivas(imputaciones.map((i) => i.obraId));
     }
@@ -1431,5 +1439,28 @@ export class MovimientosService {
         `Obras inactivas: ${inactivas.map((o) => o.nombre).join(', ')}`,
       );
     }
+  }
+
+  /**
+   * Devuelve una única imputación al 100% a la primera obra tipo GENERAL
+   * activa (fallback: "General" como la nombra Marcelo). Si no existe
+   * ninguna, la crea automáticamente para no bloquear el egreso.
+   *
+   * Reunión Marcelo 2026-12-17: todos los egresos tienen SIEMPRE obra; si el
+   * usuario no elige una, se imputa acá por defecto.
+   */
+  private async imputacionAObraGeneral(monto: number): Promise<Array<{ obraId: string; monto: number }>> {
+    let general = await this.prisma.obra.findFirst({
+      where: { tipo: 'GENERAL', activo: true },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (!general) {
+      general = await this.prisma.obra.create({
+        data: { nombre: 'General', tipo: 'GENERAL', estado: 'ACTIVA', activo: true },
+        select: { id: true },
+      });
+    }
+    return [{ obraId: general.id, monto }];
   }
 }

@@ -119,6 +119,7 @@ const CATEGORIAS = [
   { codigo: 'PREST_EMP', nombre: 'Préstamos a empleados', orden: 95, tipo: 'MANO_DE_OBRA' as const, vinculadaVehiculo: false },
   { codigo: 'PAGO_PROV', nombre: 'Pago a proveedor', orden: 98, tipo: 'PROVEEDOR' as const, vinculadaVehiculo: false },
   { codigo: 'RET', nombre: 'Retiros', orden: 100, tipo: 'GENERAL' as const, vinculadaVehiculo: false },
+  { codigo: 'RET_DUE', nombre: 'Retiro de dueños', orden: 101, tipo: 'GENERAL' as const, vinculadaVehiculo: false },
   // Categorías mencionadas por Dani (Rentas automotor, patentes, seguros,
   // mecánica van vinculadas a vehículo; IVA, 931, expensas no).
   { codigo: 'RENT_AUTO', nombre: 'Rentas – Automotor', orden: 110, tipo: 'SERVICIO' as const, vinculadaVehiculo: true },

@@ -41,7 +41,6 @@ export function EmpleadoDetallePage() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const [actualizarJornalOpen, setActualizarJornalOpen] = useState(false);
-  const [configurarHEOpen, setConfigurarHEOpen] = useState(false);
   const [nuevoPrestamoOpen, setNuevoPrestamoOpen] = useState(false);
 
   const { data: emp, isLoading } = useQuery({
@@ -147,7 +146,6 @@ export function EmpleadoDetallePage() {
         <JornalCard
           jornal={legajo?.jornal ?? null}
           valorHoraExtra={legajo?.valorHoraExtra ?? null}
-          onConfigurarHE={() => setConfigurarHEOpen(true)}
         />
         <StatCard
           label="Total cobrado"
@@ -362,19 +360,6 @@ export function EmpleadoDetallePage() {
         />
       )}
 
-      {configurarHEOpen && (
-        <ConfigurarHoraExtraDialog
-          empleadoId={emp.id}
-          empleadoNombre={emp.nombre}
-          jornal={legajo?.jornal ?? null}
-          valorActual={legajo?.valorHoraExtra ?? null}
-          onClose={() => setConfigurarHEOpen(false)}
-          onSaved={() => {
-            qc.invalidateQueries({ queryKey: ['empleado', id] });
-          }}
-        />
-      )}
-
       {nuevoPrestamoOpen && (
         <NuevoPrestamoDialog
           empleadoId={emp.id}
@@ -422,11 +407,9 @@ function StatCard({
 function JornalCard({
   jornal,
   valorHoraExtra,
-  onConfigurarHE,
 }: {
   jornal: string | null;
   valorHoraExtra: string | null;
-  onConfigurarHE: () => void;
 }) {
   const jornalNum = jornal ? Number(jornal) : 0;
   const heNum = valorHoraExtra ? Number(valorHoraExtra) : 0;
@@ -441,29 +424,23 @@ function JornalCard({
         {jornal ? formatearMonto(jornal, 'ARS') : '—'}
       </div>
       {jornal && (
-        <div className="mt-2 flex items-start justify-between gap-2">
-          <div className="text-xs">
-            <div className="text-muted">
-              Hora extra{' '}
-              <span className="font-semibold text-foreground">
-                {formatearMonto(valorHoraExtra ?? 0, 'ARS')}
-              </span>
-            </div>
-            <div className="mt-0.5">
-              {esManual ? (
-                <Badge variant="warning">Valor manual</Badge>
-              ) : (
-                <span className="text-muted">Automático (jornal / 8)</span>
-              )}
-            </div>
+        <div className="mt-2 text-xs">
+          <div className="text-muted">
+            Hora extra{' '}
+            <span className="font-semibold text-foreground">
+              {formatearMonto(valorHoraExtra ?? 0, 'ARS')}
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={onConfigurarHE}
-            className="text-xs text-primary hover:underline shrink-0"
-          >
-            Editar
-          </button>
+          <div className="mt-0.5">
+            {esManual ? (
+              <Badge variant="warning">Valor manual</Badge>
+            ) : (
+              <span className="text-muted">Automático (jornal / 8)</span>
+            )}
+          </div>
+          <div className="mt-1 text-[11px] text-muted">
+            Se edita desde "Jornales y actualizaciones".
+          </div>
         </div>
       )}
     </div>
@@ -474,128 +451,6 @@ function JornalCard({
  * Dialog chico para setear override manual de hora extra o volver al
  * automático (jornal/8). Se abre desde el JornalCard.
  */
-function ConfigurarHoraExtraDialog({
-  empleadoId,
-  empleadoNombre,
-  jornal,
-  valorActual,
-  onClose,
-  onSaved,
-}: {
-  empleadoId: string;
-  empleadoNombre: string;
-  jornal: string | null;
-  valorActual: string | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const jornalNum = jornal ? Number(jornal) : 0;
-  const auto = jornalNum > 0 ? jornalNum / 8 : 0;
-  const heActual = valorActual ? Number(valorActual) : 0;
-  const yaEsManual = jornalNum > 0 && Math.abs(heActual - auto) > 0.01;
-
-  const [valor, setValor] = useState(
-    yaEsManual ? String(heActual) : '',
-  );
-
-  const setMut = useMutation({
-    mutationFn: (payload: number | null) =>
-      empleadosService.configurarHoraExtra(empleadoId, payload),
-    onSuccess: () => {
-      toast.success('Hora extra actualizada');
-      onSaved();
-      onClose();
-    },
-    onError: (e) =>
-      toast.error(
-        (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
-          'No se pudo actualizar',
-      ),
-  });
-
-  return (
-    <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Hora extra de {empleadoNombre}</DialogTitle>
-          <DialogDescription>
-            Por defecto se calcula como jornal / 8. Para los casos que cobran
-            un valor distinto (ej. 1,5×), ponelo acá a mano.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="rounded-md bg-muted/10 p-3 text-xs space-y-1">
-            <div>
-              Jornal actual:{' '}
-              <span className="font-semibold">
-                {jornal ? formatearMonto(jornal, 'ARS') : '—'}
-              </span>
-            </div>
-            <div>
-              Automático (jornal / 8):{' '}
-              <span className="font-semibold">{formatearMonto(auto, 'ARS')}</span>
-            </div>
-            <div>
-              Valor actual:{' '}
-              <span className="font-semibold">
-                {formatearMonto(valorActual ?? 0, 'ARS')}
-              </span>{' '}
-              {yaEsManual ? (
-                <span className="text-warning">(manual)</span>
-              ) : (
-                <span className="text-muted">(automático)</span>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Valor manual</Label>
-            <MoneyInput
-              value={valor}
-              onChange={setValor}
-              placeholder={`Dejar vacío para automático (${auto.toFixed(0)})`}
-            />
-            <p className="text-[11px] text-muted">
-              Si ponés un número, queda fijo para este operario hasta que lo
-              cambies o vuelvas al automático.
-            </p>
-          </div>
-        </div>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={onClose}>
-            Cancelar
-          </Button>
-          {yaEsManual && (
-            <Button
-              variant="outline"
-              onClick={() => setMut.mutate(null)}
-              disabled={setMut.isPending}
-            >
-              Volver al automático
-            </Button>
-          )}
-          <Button
-            onClick={() => {
-              const n = Number(valor);
-              if (!valor || isNaN(n) || n <= 0) {
-                return toast.error('Poné un valor válido (o usá "Volver al automático")');
-              }
-              setMut.mutate(n);
-            }}
-            disabled={setMut.isPending}
-          >
-            {setMut.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              'Guardar manual'
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function Dato({
   icon: Icon,
   label,

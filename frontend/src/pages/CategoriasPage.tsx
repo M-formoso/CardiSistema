@@ -21,7 +21,7 @@ import { Pagination } from '@/components/ui/pagination';
 
 const TIPO_LABEL: Record<TipoCategoria, string> = {
   SERVICIO: 'Servicio',
-  PROVEEDOR: 'Proveedor',
+  PROVEEDOR: 'Materiales',
   GENERAL: 'General',
   MANO_DE_OBRA: 'Mano de obra',
   INGRESO: 'Ingreso',
@@ -29,7 +29,7 @@ const TIPO_LABEL: Record<TipoCategoria, string> = {
 
 const TIPO_OPTS = [
   { value: 'SERVICIO', label: 'Servicio', hint: 'EPEC, Rentas, Seguros…' },
-  { value: 'PROVEEDOR', label: 'Proveedor', hint: 'Casa Santos, Prolectric…' },
+  { value: 'PROVEEDOR', label: 'Materiales', hint: 'Casa Santos, Prolectric…' },
   { value: 'GENERAL', label: 'General', hint: 'Gastos generales' },
   { value: 'MANO_DE_OBRA', label: 'Mano de obra', hint: 'Contratistas, oficios externos' },
   { value: 'INGRESO', label: 'Ingreso', hint: 'Solo para ingresos' },
@@ -66,7 +66,7 @@ export function CategoriasPage() {
           <h1 className="text-2xl font-bold tracking-tight">Categorías de gasto</h1>
           <p className="text-sm text-muted">
             Agrupan los movimientos en reportes. El tipo filtra qué categorías aparecen en
-            cada flujo de egreso (Servicio / Proveedor / General).
+            cada flujo de egreso (Servicio / Materiales / Mano de obra / General).
           </p>
         </div>
         <div className="flex items-center gap-2">

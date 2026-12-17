@@ -56,10 +56,8 @@ export const CrearEgresoSchema = z
       })
       .optional(),
   })
-  .refine(
-    (v) => (v.imputaciones && v.imputaciones.length > 0) || (v.vehiculos && v.vehiculos.length > 0),
-    { message: 'El egreso tiene que imputarse a obras o a vehículos' },
-  )
+  // Reunión Marcelo 2026-12-17: la obra es opcional. Si no viene imputación
+  // ni vehículos, el service imputa por defecto a la obra "General".
   .refine((v) => !v.adelantoEmpleado || !!v.beneficiarioId, {
     message: 'Un adelanto a empleado requiere beneficiarioId',
     path: ['beneficiarioId'],

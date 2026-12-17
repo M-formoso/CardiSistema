@@ -35,6 +35,7 @@ import { NuevoEgresoDialog } from '@/pages/movimientos/NuevoEgresoDialog';
 import { NuevoIngresoDialog } from '@/pages/movimientos/NuevoIngresoDialog';
 import { TransferirDialog } from '@/pages/movimientos/TransferirDialog';
 import { CambioMonedaDialog } from '@/pages/movimientos/CambioMonedaDialog';
+import { RetiroDuenoDialog } from '@/pages/movimientos/RetiroDuenoDialog';
 import { CarteraChequesDialog } from './CarteraChequesDialog';
 import { NuevoChequeDialog } from './NuevoChequeDialog';
 import { GestionCuentasDialog } from './GestionCuentasDialog';
@@ -45,7 +46,7 @@ import { Pagination } from '@/components/ui/pagination';
 import { FitText } from '@/components/ui/fit-text';
 import { PanelFlotante } from '@/components/ui/panel-flotante';
 import { ColumnFilter, ListaFiltrable } from '@/components/ui/column-filter';
-import { Landmark, Filter } from 'lucide-react';
+import { Landmark, Filter, HandCoins } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -79,6 +80,7 @@ export function BilleteraPage() {
   const [openEgreso, setOpenEgreso] = useState(false);
   const [openIngreso, setOpenIngreso] = useState(false);
   const [openTransfer, setOpenTransfer] = useState(false);
+  const [openRetiroDueno, setOpenRetiroDueno] = useState(false);
   const [openCambio, setOpenCambio] = useState(false);
   const [openCartera, setOpenCartera] = useState(false);
   const [openNuevoCheque, setOpenNuevoCheque] = useState(false);
@@ -216,6 +218,7 @@ export function BilleteraPage() {
             <HerramientasMenu
               onCartera={() => setOpenCartera(true)}
               onCuentas={() => setOpenCuentas(true)}
+              onRetiroDueno={() => setOpenRetiroDueno(true)}
               onRefrescar={refrescar}
             />
           </div>
@@ -588,6 +591,14 @@ export function BilleteraPage() {
       />
       {openCartera && <CarteraChequesDialog onClose={() => setOpenCartera(false)} />}
       {openCuentas && <GestionCuentasDialog onClose={() => setOpenCuentas(false)} />}
+      <RetiroDuenoDialog
+        open={openRetiroDueno}
+        onOpenChange={setOpenRetiroDueno}
+        onCreated={() => {
+          setOpenRetiroDueno(false);
+          refrescar();
+        }}
+      />
 
       <MovimientoDetalleDialog
         movimientoId={detalleId}
@@ -1303,10 +1314,12 @@ function NuevoMenu({
 function HerramientasMenu({
   onCartera,
   onCuentas,
+  onRetiroDueno,
   onRefrescar,
 }: {
   onCartera: () => void;
   onCuentas: () => void;
+  onRetiroDueno: () => void;
   onRefrescar: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1344,6 +1357,17 @@ function HerramientasMenu({
               onCartera();
             }}
           />
+          <div className="border-t border-border" />
+          <MenuItem
+            icon={<HandCoins className="h-4 w-4 text-warning" />}
+            label="Retiro de dueño"
+            hint="Egreso rápido sin imputar a obra"
+            onClick={() => {
+              setOpen(false);
+              onRetiroDueno();
+            }}
+          />
+          <div className="border-t border-border" />
           <MenuItem
             icon={<RefreshCw className="h-4 w-4 text-primary" />}
             label="Refrescar datos"

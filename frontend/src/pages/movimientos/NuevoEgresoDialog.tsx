@@ -301,7 +301,9 @@ export function NuevoEgresoDialog({
       return Math.abs(diferencia) < 0.01;
     }
 
-    if (lineas.length === 1) return !!lineas[0].obraId;
+    // Reunión Marcelo 2026-12-17: la obra es opcional. Si hay una sola línea
+    // y no se eligió obra, el backend la imputa a "General" por defecto.
+    if (lineas.length === 1) return true;
     if (lineas.some((l) => !l.obraId || !l.monto)) return false;
     return Math.abs(diferencia) < 0.01;
   }, [
@@ -364,8 +366,11 @@ export function NuevoEgresoDialog({
         imputaciones = lineas
           .filter((l) => l.obraId && Number(l.monto) > 0)
           .map((l) => ({ obraId: l.obraId, monto: Number(l.monto) }));
-      } else if (lineas.length === 1) {
+      } else if (lineas.length === 1 && lineas[0].obraId) {
         imputaciones = [{ obraId: lineas[0].obraId, monto: totalNum }];
+      } else if (lineas.length === 1) {
+        // Marcelo 2026-12-17: sin obra elegida → backend imputa a General.
+        imputaciones = [];
       } else {
         imputaciones = lineas.map((l) => ({
           obraId: l.obraId,
@@ -381,7 +386,7 @@ export function NuevoEgresoDialog({
         categoriaId: categoriaIdFinal || undefined,
         descripcion: descripcion.trim() || undefined,
         chequeId: chequeId || undefined,
-        imputaciones,
+        imputaciones: imputaciones.length > 0 ? imputaciones : undefined,
         adelantoEmpleado:
           tipoEgreso === 'MANO_OBRA_EMP' && tipoConceptoAdelanto
             ? { tipoConcepto: tipoConceptoAdelanto }
@@ -615,7 +620,7 @@ export function NuevoEgresoDialog({
                 <Combobox
                   options={[
                     { value: 'SERVICIO', label: 'Servicio', hint: 'EPEC, Rentas, Seguros, etc.' },
-                    { value: 'PROVEEDOR', label: 'Proveedor', hint: 'Casa Santos, Prolectric…' },
+                    { value: 'PROVEEDOR', label: 'Materiales', hint: 'Casa Santos, Prolectric…' },
                     { value: 'GENERAL', label: 'General', hint: 'Reparte entre todas las obras activas' },
                     {
                       value: 'MANO_OBRA_EMP',
@@ -922,7 +927,7 @@ export function NuevoEgresoDialog({
           {!modoVehiculos && !modoGeneralAuto && (
           <div className="space-y-2">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <Label>Imputación a obra(s) *</Label>
+              <Label>Imputación a obra(s)</Label>
               <div className="flex gap-2 flex-wrap">
                 {esPagoProveedor && (
                   <Button
@@ -1298,7 +1303,7 @@ function NuevaCategoriaGastoDialog({
             <Combobox
               options={[
                 { value: 'SERVICIO', label: 'Servicio', hint: 'EPEC, Rentas, Seguros…' },
-                { value: 'PROVEEDOR', label: 'Proveedor', hint: 'Casa Santos, Prolectric…' },
+                { value: 'PROVEEDOR', label: 'Materiales', hint: 'Casa Santos, Prolectric…' },
                 { value: 'GENERAL', label: 'General', hint: 'Gastos generales' },
                 { value: 'MANO_DE_OBRA', label: 'Mano de obra', hint: 'Contratistas, oficios externos' },
                 { value: 'INGRESO', label: 'Ingreso', hint: 'Solo para ingresos' },
