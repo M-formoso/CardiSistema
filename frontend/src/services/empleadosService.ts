@@ -48,6 +48,8 @@ export type Empleado = {
   tipo: TipoBeneficiario;
   nombre: string;
   cuitCuil?: string | null;
+  contacto?: string | null;
+  observaciones?: string | null;
   activo: boolean;
   createdAt: string;
   legajo?: EmpleadoLegajoExtendido | null;

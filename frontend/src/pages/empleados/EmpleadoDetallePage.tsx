@@ -8,8 +8,9 @@ import {
   Printer,
   TrendingUp,
   Briefcase,
-  Mail,
+  HardHat,
   Phone,
+  StickyNote,
   Fingerprint,
   Building2,
   CalendarDays,
@@ -35,6 +36,9 @@ import { empleadosService } from '@/services/empleadosService';
 import { prestamosEmpleadosService } from '@/services/prestamosEmpleadosService';
 import { formatearFecha, formatearMonto } from '@/lib/formatters';
 import { ActualizarJornalDialog } from './ActualizarJornalDialog';
+import { GraficoCobrosSemanales } from './GraficoCobrosSemanales';
+import { obrasService } from '@/services/obrasService';
+import { Iniciales } from '@/components/ui/menu-acciones';
 
 export function EmpleadoDetallePage() {
   const { id } = useParams<{ id: string }>();
@@ -67,6 +71,11 @@ export function EmpleadoDetallePage() {
     enabled: !!id,
   });
 
+  const { data: obras = [] } = useQuery({
+    queryKey: ['obras', 'todas'],
+    queryFn: () => obrasService.list(),
+  });
+
   if (isLoading || !emp) {
     return (
       <div className="text-muted">
@@ -77,6 +86,7 @@ export function EmpleadoDetallePage() {
   }
 
   const legajo = emp.legajo;
+  const obraActual = obras.find((o) => o.id === legajo?.obraActualId);
   const totalCobrado = liquidaciones
     .filter((l) => l.pagado)
     .reduce((acc, l) => acc + Number(l.aPagar), 0);
@@ -95,7 +105,9 @@ export function EmpleadoDetallePage() {
       </Button>
 
       <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div>
+        <div className="flex items-center gap-4 min-w-0">
+          <Iniciales nombre={emp.nombre} className="h-14 w-14 text-lg" />
+          <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl font-bold tracking-tight">{emp.nombre}</h1>
             <Badge variant={emp.activo ? 'success' : 'muted'}>
@@ -110,7 +122,9 @@ export function EmpleadoDetallePage() {
           <p className="text-sm text-muted mt-1">
             {legajo?.categoria?.nombre ?? 'Sin categoría'}
             {legajo?.empresa ? ` · ${legajo.empresa.nombre}` : ''}
+            {obraActual ? ` · ${obraActual.nombre}` : ''}
           </p>
+          </div>
         </div>
         <div className="flex gap-2 flex-wrap">
           <Button
@@ -166,6 +180,11 @@ export function EmpleadoDetallePage() {
         />
       </div>
 
+      <div className="rounded-lg border border-border bg-card p-4 space-y-2">
+        <h2 className="text-sm font-semibold">Cobrado por semana</h2>
+        <GraficoCobrosSemanales items={liquidaciones} />
+      </div>
+
       <Tabs defaultValue="datos">
         <TabsList>
           <TabsTrigger value="datos">Datos del legajo</TabsTrigger>
@@ -175,20 +194,22 @@ export function EmpleadoDetallePage() {
         </TabsList>
 
         <TabsContent value="datos" className="space-y-3">
-          <div className="rounded-lg border border-border bg-card p-4 grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-sm">
-            <Dato icon={Fingerprint} label="DNI" value={legajo?.dni} />
-            <Dato icon={Fingerprint} label="CUIT / CUIL" value={emp.cuitCuil} />
-            <Dato icon={Building2} label="Empresa" value={legajo?.empresa?.nombre} />
-            <Dato icon={Briefcase} label="Categoría" value={legajo?.categoria?.nombre} />
-            <Dato
-              icon={CalendarDays}
-              label="Fecha de ingreso"
-              value={legajo?.fechaIngreso ? formatearFecha(legajo.fechaIngreso) : undefined}
-            />
-            <Dato icon={Briefcase} label="Obra actual" value={legajo?.obraActualId ?? '—'} />
-            <Dato icon={Phone} label="Contacto" value={emp.cuitCuil /* TODO: cargar contacto */} />
-            <Dato icon={Mail} label="Observaciones" value={undefined} />
-          </div>
+          <DatosLegajo
+            datos={[
+              { icon: Fingerprint, label: 'DNI', value: legajo?.dni },
+              { icon: Fingerprint, label: 'CUIT / CUIL', value: emp.cuitCuil },
+              { icon: Building2, label: 'Empresa', value: legajo?.empresa?.nombre },
+              { icon: Briefcase, label: 'Categoría', value: legajo?.categoria?.nombre },
+              {
+                icon: CalendarDays,
+                label: 'Fecha de ingreso',
+                value: legajo?.fechaIngreso ? formatearFechaContable(legajo.fechaIngreso) : null,
+              },
+              { icon: HardHat, label: 'Obra actual', value: obraActual?.nombre },
+              { icon: Phone, label: 'Contacto', value: emp.contacto },
+              { icon: StickyNote, label: 'Observaciones', value: legajo?.observaciones ?? emp.observaciones },
+            ]}
+          />
           {emp.aliases && emp.aliases.length > 0 && (
             <div className="rounded-lg border border-border bg-card p-4">
               <div className="text-xs text-muted mb-2">
@@ -447,30 +468,51 @@ function JornalCard({
   );
 }
 
-/**
- * Dialog chico para setear override manual de hora extra o volver al
- * automático (jornal/8). Se abre desde el JornalCard.
- */
-function Dato({
-  icon: Icon,
-  label,
-  value,
-}: {
+/** "dd/MM/yyyy" de una fecha contable (@db.Date, llega a medianoche UTC). */
+function formatearFechaContable(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+type DatoLegajo = {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   value?: string | null;
-}) {
+};
+
+/**
+ * Datos del legajo: muestra solo los cargados y junta los vacíos en una
+ * línea al pie, en lugar de una grilla llena de guiones.
+ */
+function DatosLegajo({ datos }: { datos: DatoLegajo[] }) {
+  const cargados = datos.filter((d) => d.value && d.value.trim());
+  const faltan = datos.filter((d) => !d.value || !d.value.trim());
   return (
-    <div className="flex items-start gap-2">
-      <Icon className="h-4 w-4 text-muted mt-0.5 shrink-0" />
-      <div className="min-w-0">
-        <div className="text-xs text-muted">{label}</div>
-        <div className="truncate">{value && value.trim() ? value : '—'}</div>
-      </div>
+    <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+      {cargados.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3 text-sm">
+          {cargados.map(({ icon: Icon, label, value }) => (
+            <div key={label} className="flex items-start gap-2">
+              <Icon className="h-4 w-4 text-muted mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs text-muted">{label}</div>
+                <div className="break-words">{value}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted">El legajo no tiene datos cargados.</p>
+      )}
+      {faltan.length > 0 && (
+        <p className="text-xs text-muted border-t border-border pt-2">
+          Sin cargar: {faltan.map((d) => d.label).join(', ')}. Se completan desde Empleados, con
+          Editar datos.
+        </p>
+      )}
     </div>
   );
 }
-
 
 /**
  * Cargar un préstamo / adelanto a un empleado SIN generar movimiento en caja.

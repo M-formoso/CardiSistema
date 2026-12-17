@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Loader2, Plus, Printer, Trash2, ExternalLink, Tags, TrendingUp } from 'lucide-react';
+import { Loader2, Plus, Printer, Pencil, UserX, Tags, TrendingUp, ChevronRight, Search } from 'lucide-react';
+import { MenuAcciones, Iniciales } from '@/components/ui/menu-acciones';
+import { CasillaSeleccion } from '@/pages/billetera/seleccion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
@@ -149,11 +151,15 @@ export function EmpleadosPage() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        <Input
-          placeholder="Buscar nombre o CUIT…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
+        <div className="relative col-span-2 md:col-span-1">
+          <Search className="h-4 w-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+          <Input
+            placeholder="Buscar nombre o CUIT…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="pl-8"
+          />
+        </div>
         <Select value={filtroEmpresa} onChange={(e) => setFiltroEmpresa(e.target.value)}>
           <option value="">Todas las empresas</option>
           {empresas.map((e) => (
@@ -194,32 +200,29 @@ export function EmpleadosPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-8">
-                <input
-                  type="checkbox"
-                  className="h-3.5 w-3.5 accent-primary cursor-pointer"
-                  title="Seleccionar todos los visibles"
-                  checked={list.length > 0 && list.every((e) => seleccionados.has(e.id))}
-                  onChange={(e) => {
-                    const checked = e.currentTarget.checked;
+              <TableHead className="w-10 group">
+                <CasillaSeleccion
+                  marcada={list.length > 0 && list.every((e) => seleccionados.has(e.id))}
+                  parcial={list.some((e) => seleccionados.has(e.id)) && !(list.length > 0 && list.every((e) => seleccionados.has(e.id)))}
+                  visible={seleccionados.size > 0}
+                  etiqueta="Seleccionar todos los visibles para imprimir"
+                  onClick={() => {
+                    const marcar = !(list.length > 0 && list.every((e) => seleccionados.has(e.id)));
                     setSeleccionados((prev) => {
                       const next = new Set(prev);
-                      list.forEach((emp) => {
-                        if (checked) next.add(emp.id);
-                        else next.delete(emp.id);
-                      });
+                      list.forEach((emp) => (marcar ? next.add(emp.id) : next.delete(emp.id)));
                       return next;
                     });
                   }}
                 />
               </TableHead>
               <TableHead>Nombre</TableHead>
-              <TableHead>Categoría</TableHead>
-              <TableHead>Empresa</TableHead>
-              <TableHead>Obra actual</TableHead>
+              <TableHead className="hidden md:table-cell">Categoría</TableHead>
+              <TableHead className="hidden lg:table-cell">Empresa</TableHead>
+              <TableHead className="hidden md:table-cell">Obra actual</TableHead>
               <TableHead className="text-right">Jornal</TableHead>
-              <TableHead>Situación</TableHead>
-              <TableHead></TableHead>
+              <TableHead className="hidden sm:table-cell">Situación</TableHead>
+              <TableHead className="w-16"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -240,68 +243,91 @@ export function EmpleadosPage() {
             )}
             {list.map((emp) => {
               const obraActual = obras.find((o) => o.id === emp.legajo?.obraActualId);
+              const marcado = seleccionados.has(emp.id);
               return (
                 <TableRow
                   key={emp.id}
-                  className={`cursor-pointer hover:bg-muted/5 ${seleccionados.has(emp.id) ? 'bg-primary/5' : ''}`}
+                  className={`group cursor-pointer transition-colors ${marcado ? 'bg-primary/[0.07]' : 'hover:bg-muted/5'}`}
                   onClick={() => nav(`/empleados/${emp.id}`)}
                 >
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      className="h-3.5 w-3.5 accent-primary cursor-pointer"
-                      checked={seleccionados.has(emp.id)}
-                      onChange={() => toggleSeleccionado(emp.id)}
-                      aria-label={`Seleccionar ${emp.nombre}`}
+                  <TableCell>
+                    <CasillaSeleccion
+                      marcada={marcado}
+                      visible={seleccionados.size > 0}
+                      etiqueta={`Seleccionar ${emp.nombre} para imprimir`}
+                      onClick={() => toggleSeleccionado(emp.id)}
                     />
                   </TableCell>
-                  <TableCell className="font-medium">
-                    <div className="hover:underline">{emp.nombre}</div>
-                    <div className="text-xs text-muted font-mono">
-                      {emp.legajo?.dni ?? emp.cuitCuil ?? '—'}
+                  <TableCell>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Iniciales nombre={emp.nombre} />
+                      <div className="min-w-0">
+                        <div className="font-medium truncate group-hover:text-primary transition-colors">
+                          {emp.nombre}
+                        </div>
+                        <div className="text-xs text-muted truncate">
+                          {emp.legajo?.dni ?? emp.cuitCuil ?? 'Sin DNI'}
+                          {/* En pantallas chicas la categoría y la obra no tienen
+                              columna propia: van debajo del nombre. */}
+                          <span className="md:hidden">
+                            {emp.legajo?.categoria?.nombre ? ` · ${emp.legajo.categoria.nombre}` : ''}
+                            {obraActual ? ` · ${obraActual.nombre}` : ''}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </TableCell>
-                  <TableCell className="text-sm">
-                    {emp.legajo?.categoria?.nombre ?? '—'}
+                  <TableCell className="text-sm hidden md:table-cell">
+                    {emp.legajo?.categoria?.nombre ?? <span className="text-muted">Sin categoría</span>}
                   </TableCell>
-                  <TableCell className="text-sm">
-                    {emp.legajo?.empresa?.nombre ?? '—'}
+                  <TableCell className="text-sm hidden lg:table-cell">
+                    {emp.legajo?.empresa?.nombre ?? <span className="text-muted">—</span>}
                   </TableCell>
-                  <TableCell className="text-sm">{obraActual?.nombre ?? '—'}</TableCell>
-                  <TableCell className="num text-right">
-                    {emp.legajo?.jornal ? formatearMonto(emp.legajo.jornal, 'ARS') : '—'}
+                  <TableCell className="text-sm hidden md:table-cell">
+                    {obraActual ? (
+                      <span className="inline-block max-w-[180px] truncate rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                        {obraActual.nombre}
+                      </span>
+                    ) : (
+                      <span className="text-muted">—</span>
+                    )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="num text-right whitespace-nowrap">
+                    {emp.legajo?.jornal ? (
+                      formatearMonto(emp.legajo.jornal, 'ARS')
+                    ) : (
+                      <span className="text-warning text-xs">Sin jornal</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <Badge variant={emp.legajo?.situacionFiscal === 'BLANCO' ? 'success' : 'muted'}>
                       {emp.legajo?.situacionFiscal === 'BLANCO' ? 'Declarado' : 'No declarado'}
                     </Badge>
                   </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <div className="flex gap-1">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => nav(`/empleados/${emp.id}`)}
-                      >
-                        Abrir
-                        <ExternalLink className="h-3 w-3 ml-1" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => { setEditando(emp); setOpen(true); }}
-                      >
-                        Editar
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => {
-                          if (confirm(`¿Desactivar a ${emp.nombre}?`)) desactivarMut.mutate(emp.id);
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-0.5">
+                      <MenuAcciones
+                        etiqueta={`Acciones de ${emp.nombre}`}
+                        acciones={[
+                          {
+                            label: 'Editar datos',
+                            icon: Pencil,
+                            onClick: () => {
+                              setEditando(emp);
+                              setOpen(true);
+                            },
+                          },
+                          {
+                            label: 'Desactivar',
+                            icon: UserX,
+                            peligro: true,
+                            onClick: () => {
+                              if (confirm(`¿Desactivar a ${emp.nombre}?`)) desactivarMut.mutate(emp.id);
+                            },
+                          },
+                        ]}
+                      />
+                      <ChevronRight className="h-4 w-4 text-muted opacity-0 group-hover:opacity-100 transition-opacity hidden sm:block" />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -376,6 +402,10 @@ function EmpleadoDialog({
   );
   const [jornal, setJornal] = useState(empleado?.legajo?.jornal ?? '');
   const [obraActualId, setObraActualId] = useState(empleado?.legajo?.obraActualId ?? '');
+  const [contacto, setContacto] = useState(empleado?.contacto ?? '');
+  const [observaciones, setObservaciones] = useState(
+    empleado?.observaciones ?? empleado?.legajo?.observaciones ?? '',
+  );
   // Hora extra = jornal/8 (sugerencia debajo del input de jornal). El valor
   // real y el override manual se editan en la ficha (link "Jornal y hora
   // extra" arriba del modal, y "Jornales y actualizaciones" en la ficha).
@@ -395,6 +425,8 @@ function EmpleadoDialog({
             situacionFiscal: situacion,
             fechaIngreso,
             obraActualId: obraActualId || null,
+            contacto: contacto.trim() || null,
+            observaciones: observaciones.trim() || null,
           })
         : empleadosService.create({
             nombre: nombre.trim(),
@@ -406,6 +438,8 @@ function EmpleadoDialog({
             fechaIngreso,
             jornal: jornal ? Number(jornal) : undefined,
             obraActualId: obraActualId || undefined,
+            contacto: contacto.trim() || undefined,
+            observaciones: observaciones.trim() || undefined,
           }),
     onSuccess: () => {
       toast.success(empleado ? 'Empleado actualizado' : 'Empleado creado');
@@ -579,6 +613,22 @@ function EmpleadoDialog({
                   <option key={o.id} value={o.id}>{o.nombre}</option>
                 ))}
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Contacto</Label>
+              <Input
+                value={contacto}
+                onChange={(e) => setContacto(e.target.value)}
+                placeholder="Teléfono o mail"
+              />
+            </div>
+            <div className="space-y-2 col-span-2">
+              <Label>Observaciones</Label>
+              <Input
+                value={observaciones}
+                onChange={(e) => setObservaciones(e.target.value)}
+                maxLength={500}
+              />
             </div>
             {!empleado && (
               <div className="space-y-2">
