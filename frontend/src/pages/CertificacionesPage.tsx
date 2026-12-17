@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Loader2, Plus, ExternalLink, Search, Check, X, Trash2 } from 'lucide-react';
+import { Loader2, Plus, ExternalLink, Search, Check, X, Trash2, Pencil } from 'lucide-react';
+import { ActualizarJornalDialog } from '@/pages/empleados/ActualizarJornalDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MoneyInput } from '@/components/ui/money-input';
@@ -351,6 +352,7 @@ function NuevaCertificacionWizard({
   onCreated: () => void;
 }) {
   const nav = useNavigate();
+  const qc = useQueryClient();
   const [modoSubcontratista, setModoSubcontratista] = useState(false);
   const [obraId, setObraId] = useState('');
   const [semanaInicio, setSemanaInicio] = useState(() =>
@@ -365,6 +367,9 @@ function NuevaCertificacionWizard({
     return m.toISOString().slice(0, 10);
   });
   const [seleccionados, setSeleccionados] = useState<EmpleadoCargado[]>([]);
+  // F1 (reunión Marcelo 2026-12-17): editar jornal del operario desde el
+  // propio wizard, sin salir a la ficha del empleado.
+  const [editarJornalDe, setEditarJornalDe] = useState<EmpleadoCargado | null>(null);
   const [busqueda, setBusqueda] = useState('');
 
   const { data: empleados = [] } = useQuery({
@@ -842,8 +847,19 @@ function NuevaCertificacionWizard({
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-sm">
                         <div className="space-y-1">
                           <Label className="text-xs">Jornal</Label>
-                          <div className="num text-muted pt-2">
-                            {formatearMonto(s.jornal, 'ARS')}
+                          <div className="flex items-center gap-1 pt-2">
+                            <span className="num text-muted">
+                              {formatearMonto(s.jornal, 'ARS')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setEditarJornalDe(s)}
+                              className="text-muted hover:text-primary transition-colors"
+                              title="Editar jornal del operario"
+                              aria-label="Editar jornal"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
                           </div>
                         </div>
                         <div className="space-y-1">
@@ -1135,6 +1151,26 @@ function NuevaCertificacionWizard({
           </Button>
         </DialogFooter>
       </DialogContent>
+      {editarJornalDe && (
+        <ActualizarJornalDialog
+          empleadoId={editarJornalDe.empleadoId}
+          jornalActual={String(editarJornalDe.jornal)}
+          valorHoraExtraActual={String(editarJornalDe.valorHoraExtra)}
+          onClose={() => setEditarJornalDe(null)}
+          onSaved={({ jornal: nuevoJornal, valorHoraExtra: nuevoHE }) => {
+            // Reflejo el nuevo jornal/HE en el state del wizard sin salir.
+            setSeleccionados((prev) =>
+              prev.map((e) =>
+                e.empleadoId === editarJornalDe.empleadoId
+                  ? { ...e, jornal: nuevoJornal, valorHoraExtra: nuevoHE }
+                  : e,
+              ),
+            );
+            qc.invalidateQueries({ queryKey: ['empleados'] });
+            setEditarJornalDe(null);
+          }}
+        />
+      )}
     </Dialog>
   );
 }

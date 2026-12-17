@@ -136,6 +136,14 @@ export function NuevoEgresoDialog({
   // cómo aparece pre-cargado en la próxima liquidación del empleado.
   const [tipoConceptoAdelanto, setTipoConceptoAdelanto] =
     useState<TipoConceptoLiquidacion | ''>('');
+  // Reunión Marcelo 2026-12-17: subtipo del flow "Mano de obra".
+  //  - EMPLEADO: alguien del staff interno. Permite opcionalmente setear
+  //    concepto de adelanto (viático/bono/etc.) que pre-carga en la próxima
+  //    liquidación.
+  //  - SUBCONTRATISTA: Johnny Maldonado y cia. Egreso simple con beneficiario.
+  //  - OTRO: cualquier otra persona de mano de obra.
+  const [subtipoManoObra, setSubtipoManoObra] =
+    useState<'EMPLEADO' | 'SUBCONTRATISTA' | 'OTRO' | ''>('');
   // Reunión Dani 26/11: el egreso General no debe pedir imputación por obra.
   // Si el usuario quiere ver/modificar el reparto que se generará, toca
   // "Ver detalle de imputación".
@@ -216,14 +224,19 @@ export function NuevoEgresoDialog({
   //  - SERVICIO/GENERAL: cualquiera (opcional)
   //  - Préstamo a empleado / MANO_OBRA_EMP: solo tipo=EMPLEADO
   const benesFiltrados = useMemo(() => {
-    if (esPrestamoEmpleado || tipoEgreso === 'MANO_OBRA_EMP') {
-      return benes.filter((b) => b.tipo === 'EMPLEADO');
+    if (esPrestamoEmpleado) return benes.filter((b) => b.tipo === 'EMPLEADO');
+    if (tipoEgreso === 'MANO_OBRA_EMP') {
+      if (subtipoManoObra === 'EMPLEADO') return benes.filter((b) => b.tipo === 'EMPLEADO');
+      if (subtipoManoObra === 'SUBCONTRATISTA') return benes.filter((b) => b.tipo === 'CONTRATISTA');
+      if (subtipoManoObra === 'OTRO')
+        return benes.filter((b) => b.tipo !== 'EMPRESA_PAGADORA');
+      return []; // sin sub-switch elegido, lista vacía
     }
     if (tipoEgreso === 'PROVEEDOR') return benes.filter((b) => b.tipo === 'PROVEEDOR');
     // Excluimos EMPRESA_PAGADORA y EMPLEADOS del general (son "origen" o
     // tienen su propio flujo de liquidación)
     return benes.filter((b) => b.tipo !== 'EMPRESA_PAGADORA' && b.tipo !== 'EMPLEADO');
-  }, [benes, esPrestamoEmpleado, tipoEgreso]);
+  }, [benes, esPrestamoEmpleado, tipoEgreso, subtipoManoObra]);
 
   // En modo "pago a proveedor" (hay imputaciones sugeridas) el total del
   // egreso se calcula automáticamente como la suma de las líneas con monto >0,
@@ -267,9 +280,11 @@ export function NuevoEgresoDialog({
     if (tipoEgreso === 'GENERAL' && !categoriaId) return false;
     if (tipoEgreso === 'PROVEEDOR' && !beneficiarioId) return false;
     if (tipoEgreso === 'MANO_OBRA_EMP') {
-      if (!beneficiarioId || !tipoConceptoAdelanto) return false;
-      // Un adelanto se imputa a una única obra
-      if (!lineas[0]?.obraId) return false;
+      if (!subtipoManoObra) return false;
+      if (!beneficiarioId) return false;
+      // Marcelo 2026-12-17: el concepto de adelanto es opcional. Si no se
+      // elige, es un egreso simple sin generar AdelantoEmpleado. Si se elige
+      // Y subtipo es EMPLEADO, se crea el adelanto como antes.
     }
     if (prestamoRequiereEmpleado) return false;
     if (modoCheque && !chequeId) return false;
@@ -324,6 +339,7 @@ export function NuevoEgresoDialog({
     chequeId,
     esPagoProveedor,
     tipoConceptoAdelanto,
+    subtipoManoObra,
   ]);
 
   const m = useMutation({
@@ -388,7 +404,9 @@ export function NuevoEgresoDialog({
         chequeId: chequeId || undefined,
         imputaciones: imputaciones.length > 0 ? imputaciones : undefined,
         adelantoEmpleado:
-          tipoEgreso === 'MANO_OBRA_EMP' && tipoConceptoAdelanto
+          tipoEgreso === 'MANO_OBRA_EMP' &&
+          subtipoManoObra === 'EMPLEADO' &&
+          tipoConceptoAdelanto
             ? { tipoConcepto: tipoConceptoAdelanto }
             : undefined,
       });
@@ -419,6 +437,8 @@ export function NuevoEgresoDialog({
         : [{ obraId: '', monto: '' }],
     );
     setChequeId('');
+    setTipoConceptoAdelanto('');
+    setSubtipoManoObra('');
   }
 
   // Si cambia la caja, limpiar el cheque elegido. Si la caja nueva es de
@@ -614,19 +634,19 @@ export function NuevoEgresoDialog({
               <Label>Tipo *</Label>
               {esPagoProveedor ? (
                 <div className="h-10 flex items-center px-3 rounded-md border border-border bg-muted/5 text-sm text-muted">
-                  Proveedor (desde el detalle)
+                  Materiales (desde el detalle)
                 </div>
               ) : (
                 <Combobox
                   options={[
                     { value: 'SERVICIO', label: 'Servicio', hint: 'EPEC, Rentas, Seguros, etc.' },
                     { value: 'PROVEEDOR', label: 'Materiales', hint: 'Casa Santos, Prolectric…' },
-                    { value: 'GENERAL', label: 'General', hint: 'Reparte entre todas las obras activas' },
                     {
                       value: 'MANO_OBRA_EMP',
-                      label: 'Mano de obra empleados',
-                      hint: 'Viático, boleto, bono, sueldo… a un empleado',
+                      label: 'Mano de obra',
+                      hint: 'Empleado propio o subcontratista',
                     },
+                    { value: 'GENERAL', label: 'General', hint: 'Otros gastos, retiros, etc.' },
                   ]}
                   value={tipoEgreso}
                   onChange={(v) => {
@@ -634,6 +654,7 @@ export function NuevoEgresoDialog({
                     setCategoriaId('');
                     setBeneficiarioId('');
                     setTipoConceptoAdelanto('');
+                    setSubtipoManoObra('');
                     setVerDetalleImputacionGeneral(false);
                   }}
                   placeholder="Elegí tipo…"
@@ -728,34 +749,91 @@ export function NuevoEgresoDialog({
           )}
           {tipoEgreso === 'MANO_OBRA_EMP' && (
             <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-3">
-              <p className="text-[11px] text-muted">
-                Pago suelto a un empleado por un concepto de liquidación. Queda registrado
-                como adelanto PENDIENTE y en la próxima liquidación semanal del empleado
-                aparece pre-cargado como &ldquo;pagado por fuera&rdquo; para no cobrarlo de nuevo.
-              </p>
-              <div className="grid grid-cols-2 gap-3">
+              {/* Sub-switch Empleado / Subcontratista / Otro — Marcelo 2026-12-17.
+                  Según la elección, se filtra la lista de beneficiarios. */}
+              <div className="space-y-2">
+                <Label>¿A quién le pagás? *</Label>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { v: 'EMPLEADO', label: 'Empleado propio' },
+                      { v: 'SUBCONTRATISTA', label: 'Subcontratista' },
+                      { v: 'OTRO', label: 'Otro' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.v}
+                      type="button"
+                      onClick={() => {
+                        setSubtipoManoObra(opt.v);
+                        setBeneficiarioId('');
+                        setTipoConceptoAdelanto('');
+                      }}
+                      className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                        subtipoManoObra === opt.v
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-background text-foreground border-border hover:border-primary/60'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {subtipoManoObra && (
                 <div className="space-y-2">
-                  <Label>Empleado *</Label>
+                  <Label>
+                    {subtipoManoObra === 'EMPLEADO'
+                      ? 'Empleado *'
+                      : subtipoManoObra === 'SUBCONTRATISTA'
+                        ? 'Subcontratista *'
+                        : 'Persona *'}
+                  </Label>
                   <Combobox
                     options={benesOpts}
                     value={beneficiarioId}
                     onChange={setBeneficiarioId}
-                    placeholder="Elegí empleado…"
-                    searchPlaceholder="Buscar empleado…"
-                    emptyText="No hay empleados activos."
+                    placeholder={
+                      subtipoManoObra === 'EMPLEADO'
+                        ? 'Elegí empleado…'
+                        : subtipoManoObra === 'SUBCONTRATISTA'
+                          ? 'Elegí subcontratista…'
+                          : 'Elegí persona…'
+                    }
+                    searchPlaceholder="Buscar por nombre…"
+                    emptyText={
+                      subtipoManoObra === 'SUBCONTRATISTA'
+                        ? 'No hay subcontratistas cargados. Cargalos en Configuración → Beneficiarios.'
+                        : subtipoManoObra === 'EMPLEADO'
+                          ? 'No hay empleados activos.'
+                          : 'No hay personas cargadas.'
+                    }
                   />
                 </div>
+              )}
+
+              {/* Concepto opcional: solo tiene sentido con subtipo=EMPLEADO.
+                  Si se completa, se crea un AdelantoEmpleado PENDIENTE que
+                  aparece pre-cargado en la próxima liquidación semanal. */}
+              {subtipoManoObra === 'EMPLEADO' && (
                 <div className="space-y-2">
-                  <Label>Concepto *</Label>
+                  <Label>Concepto de liquidación (opcional)</Label>
                   <Combobox
                     options={CONCEPTOS_ADELANTO.map((c) => ({ value: c.value, label: c.label }))}
                     value={tipoConceptoAdelanto}
                     onChange={(v) => setTipoConceptoAdelanto(v as TipoConceptoLiquidacion | '')}
-                    placeholder="Elegí concepto…"
+                    allLabel="Sin concepto (egreso simple)"
+                    placeholder="Sin concepto (egreso simple)"
                     searchPlaceholder="Buscar concepto…"
                   />
+                  <p className="text-[11px] text-muted">
+                    Si elegís concepto (viático, bono, etc.) queda registrado como
+                    adelanto PENDIENTE y aparece pre-cargado en la próxima liquidación
+                    semanal. Si no, es un egreso simple.
+                  </p>
                 </div>
-              </div>
+              )}
             </div>
           )}
 

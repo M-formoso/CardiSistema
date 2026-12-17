@@ -41,7 +41,9 @@ export function ActualizarJornalDialog({
   jornalActual: string | null;
   valorHoraExtraActual: string | null;
   onClose: () => void;
-  onSaved: () => void;
+  /** Recibe los nuevos valores para que el caller (ej. wizard de
+   * certificación) pueda refrescar su state sin re-fetchear. */
+  onSaved: (nuevo: { jornal: number; valorHoraExtra: number }) => void;
 }) {
   const [jornal, setJornal] = useState(jornalActual ?? '');
   const [vigenteDesde, setVigenteDesde] = useState(() =>
@@ -77,9 +79,11 @@ export function ActualizarJornalDialog({
       }),
     onSuccess: () => {
       toast.success('Jornal actualizado y registrado en el historial');
+      const nuevoJornal = Number(jornal);
+      const nuevoHE = horaExtra ? Number(horaExtra) : nuevoJornal / 8;
       setMotivo('');
       void refetchHistorial();
-      onSaved();
+      onSaved({ jornal: nuevoJornal, valorHoraExtra: nuevoHE });
     },
     onError: (e) =>
       toast.error(
