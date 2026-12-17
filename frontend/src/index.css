@@ -31,6 +31,24 @@
     --danger: 0 84% 60%;
 
     --radius: 0.5rem;
+
+    /* Gráficos: paleta categórica (orden fijo, validada CVD) + rampa secuencial */
+    --viz-1: #257de0;
+    --viz-2: #f47230;
+    --viz-3: #00b894;
+    --viz-4: #f2a600;
+    --viz-5: #ee7fac;
+    --viz-6: #008a17;
+    --viz-7: #6a4ce2;
+    --viz-otros: #a3a9b3;
+    --viz-seq-0: #f1f5fa;
+    --viz-seq-1: #cce3fd;
+    --viz-seq-2: #9dc8f7;
+    --viz-seq-3: #6aabf1;
+    --viz-seq-4: #338ced;
+    --viz-seq-5: #2370cd;
+    --viz-seq-6: #1757ac;
+    --viz-seq-7: #0e3d7e;
   }
 
   /* Modo oscuro — se activa agregando la clase `dark` al <html>. */
@@ -59,6 +77,23 @@
     --success: 160 70% 45%;
     --warning: 38 92% 55%;
     --danger: 0 80% 65%;
+
+    --viz-1: #338ced;
+    --viz-2: #e76624;
+    --viz-3: #00a888;
+    --viz-4: #d28e05;
+    --viz-5: #e24d8b;
+    --viz-6: #0aac23;
+    --viz-7: #9887ef;
+    --viz-otros: #5d6573;
+    --viz-seq-0: #222833;
+    --viz-seq-1: #0e3d7e;
+    --viz-seq-2: #0f4a96;
+    --viz-seq-3: #1b64be;
+    --viz-seq-4: #257de0;
+    --viz-seq-5: #519ced;
+    --viz-seq-6: #84b9f3;
+    --viz-seq-7: #b6d5f8;
   }
 
   * {

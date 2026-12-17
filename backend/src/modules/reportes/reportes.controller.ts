@@ -7,6 +7,14 @@ function parseDate(s?: string): Date | undefined {
   return s ? new Date(s) : undefined;
 }
 
+function parseLista(s?: string): string[] | undefined {
+  const lista = (s ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return lista.length ? lista : undefined;
+}
+
 @Controller('reportes')
 export class ReportesController {
   constructor(private readonly svc: ReportesService) {}
@@ -21,6 +29,13 @@ export class ReportesController {
   @RequirePermission('reportes', 'ver')
   gastoPorCategoria(@Query('desde') desde?: string, @Query('hasta') hasta?: string) {
     return this.svc.gastoPorCategoria({ desde: parseDate(desde), hasta: parseDate(hasta) });
+  }
+
+  /** Dataset compacto para el panel de gráficos (filtros cruzados en el front). */
+  @Get('analitica')
+  @RequirePermission('reportes', 'ver')
+  analitica(@Query('desde') desde?: string, @Query('hasta') hasta?: string) {
+    return this.svc.analitica({ desde: parseDate(desde), hasta: parseDate(hasta) });
   }
 
   @Get('obras/:id/detalle')
@@ -91,6 +106,13 @@ export class ReportesController {
     @Query('desde') desde: string | undefined,
     @Query('hasta') hasta: string | undefined,
     @Res() res: Response,
+    @Query('soloEgresos') soloEgresos?: string,
+    @Query('obraIds') obraIds?: string,
+    @Query('sinObra') sinObra?: string,
+    @Query('categoriaIds') categoriaIds?: string,
+    @Query('beneficiarioIds') beneficiarioIds?: string,
+    @Query('cajaIds') cajaIds?: string,
+    @Query('medios') medios?: string,
   ) {
     const buf = await this.svc.movimientosExcel({
       cajaId,
@@ -98,6 +120,13 @@ export class ReportesController {
       beneficiarioId,
       desde: parseDate(desde),
       hasta: parseDate(hasta),
+      soloEgresos: soloEgresos === 'true',
+      obraIds: parseLista(obraIds),
+      sinObra: sinObra === 'true',
+      categoriaIds: parseLista(categoriaIds),
+      beneficiarioIds: parseLista(beneficiarioIds),
+      cajaIds: parseLista(cajaIds),
+      medios: parseLista(medios),
     });
     res.setHeader('Content-Disposition', 'attachment; filename="movimientos.xlsx"');
     res.send(Buffer.from(buf as ArrayBuffer));

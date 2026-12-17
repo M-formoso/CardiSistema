@@ -60,7 +60,57 @@ export type DetalleObra = {
   totalItems: number;
 };
 
+export type MedioPago = 'EFECTIVO' | 'TRANSFERENCIA' | 'CHEQUE_PROPIO' | 'CHEQUE_TERCERO';
+
+/** Un hecho = una imputación de un egreso confirmado (obra null = sin obra). */
+export type HechoGasto = {
+  m: string; // movimientoId
+  f: string; // fecha YYYY-MM-DD
+  o: string | null; // obraId
+  c: string | null; // categoriaId
+  b: string | null; // beneficiarioId
+  j: string; // cajaId
+  p: MedioPago;
+  ars: number;
+  usd: number;
+};
+
+export type AnaliticaGastos = {
+  obras: Array<{
+    id: string;
+    nombre: string;
+    tipo: string;
+    estado: string;
+    activo: boolean;
+    clienteId: string | null;
+    montoContratado: string | null;
+    monedaContrato: 'ARS' | 'USD' | null;
+  }>;
+  categorias: Array<{ id: string; codigo: string; nombre: string }>;
+  beneficiarios: Array<{ id: string; nombre: string; tipo: string }>;
+  cajas: Array<{ id: string; nombre: string; moneda: 'ARS' | 'USD' }>;
+  clientes: Array<{ id: string; nombre: string }>;
+  hechos: HechoGasto[];
+};
+
+export type FiltrosExportMovimientos = {
+  cajaId?: string;
+  obraId?: string;
+  beneficiarioId?: string;
+  desde?: string;
+  hasta?: string;
+  soloEgresos?: boolean;
+  obraIds?: string;
+  sinObra?: boolean;
+  categoriaIds?: string;
+  beneficiarioIds?: string;
+  cajaIds?: string;
+  medios?: string;
+};
+
 export const reportesService = {
+  analitica: async (params: { desde?: string; hasta?: string } = {}) =>
+    (await apiClient.get<AnaliticaGastos>('/reportes/analitica', { params })).data,
   gastoPorObra: async (params: { desde?: string; hasta?: string } = {}) =>
     (await apiClient.get<GastoPorObra[]>('/reportes/gasto-por-obra', { params })).data,
   gastoPorCategoria: async (params: { desde?: string; hasta?: string } = {}) =>
@@ -84,13 +134,7 @@ export const reportesService = {
     this.triggerDownload(res.data as Blob, `gasto-por-obra-${hoyIso()}.xlsx`);
   },
 
-  async downloadMovimientosExcel(params: {
-    cajaId?: string;
-    obraId?: string;
-    beneficiarioId?: string;
-    desde?: string;
-    hasta?: string;
-  } = {}) {
+  async downloadMovimientosExcel(params: FiltrosExportMovimientos = {}) {
     const res = await apiClient.get('/reportes/movimientos.xlsx', {
       params,
       responseType: 'blob',

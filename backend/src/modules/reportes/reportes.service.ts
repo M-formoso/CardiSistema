@@ -91,6 +91,7 @@ export class ReportesService {
         where: {
           tipo: TipoMovimiento.EGRESO,
           estado: EstadoMovimiento.CONFIRMADO,
+          deletedAt: null,
           categoriaId: cat.id,
           fecha: { gte: filtros.desde, lte: filtros.hasta },
         },
@@ -123,6 +124,7 @@ export class ReportesService {
         movimiento: {
           tipo: TipoMovimiento.EGRESO,
           estado: { in: [EstadoMovimiento.CONFIRMADO, EstadoMovimiento.REVERSA] },
+          deletedAt: null,
           fecha: { gte: filtros.desde, lte: filtros.hasta },
         },
       },
@@ -191,6 +193,7 @@ export class ReportesService {
         movimiento: {
           tipo: TipoMovimiento.EGRESO,
           estado: { in: [EstadoMovimiento.CONFIRMADO, EstadoMovimiento.REVERSA] },
+          deletedAt: null,
           fecha: { gte: filtros.desde, lte: filtros.hasta },
         },
       },
@@ -240,6 +243,7 @@ export class ReportesService {
         movimiento: {
           tipo: TipoMovimiento.EGRESO,
           estado: EstadoMovimiento.CONFIRMADO,
+          deletedAt: null,
           fecha: { gte: filtros.desde, lte: filtros.hasta },
         },
       },
@@ -276,6 +280,127 @@ export class ReportesService {
         montoUsd: this.calcularParteUsd(i.monto, i.movimiento.monto, i.movimiento.montoUsd),
       })),
       totalItems: imputaciones.length,
+    };
+  }
+
+  /**
+   * Dataset para el panel de analítica: un "hecho" por imputación de cada
+   * egreso CONFIRMADO del período (un egreso sin obra da un hecho con
+   * obraId null). Los montos ARS/USD se prorratean por imputación con la
+   * cotización congelada del movimiento. Las anulaciones quedan afuera solas:
+   * el original pasa a ANULADO y la reversa es de tipo INGRESO.
+   * El front agrupa y cruza filtros en memoria (volumen: miles de filas).
+   */
+  async analitica(filtros: FiltroPeriodo = {}) {
+    const [movs, obras, categorias, cajas, clientes] = await Promise.all([
+      this.prisma.movimiento.findMany({
+        where: {
+          tipo: TipoMovimiento.EGRESO,
+          estado: EstadoMovimiento.CONFIRMADO,
+          deletedAt: null,
+          fecha: { gte: filtros.desde, lte: filtros.hasta },
+        },
+        select: {
+          id: true,
+          fecha: true,
+          monto: true,
+          montoArs: true,
+          montoUsd: true,
+          medioPago: true,
+          cajaId: true,
+          categoriaId: true,
+          beneficiarioId: true,
+          imputaciones: { select: { obraId: true, monto: true } },
+        },
+        orderBy: { fecha: 'asc' },
+      }),
+      this.prisma.obra.findMany({
+        select: {
+          id: true,
+          nombre: true,
+          tipo: true,
+          estado: true,
+          activo: true,
+          clienteId: true,
+          montoContratado: true,
+          monedaContrato: true,
+        },
+        orderBy: { nombre: 'asc' },
+      }),
+      this.prisma.categoriaGasto.findMany({
+        select: { id: true, codigo: true, nombre: true },
+        orderBy: { orden: 'asc' },
+      }),
+      this.prisma.caja.findMany({
+        select: { id: true, nombre: true, moneda: true },
+        orderBy: { nombre: 'asc' },
+      }),
+      this.prisma.cliente.findMany({
+        select: { id: true, nombre: true },
+        orderBy: { nombre: 'asc' },
+      }),
+    ]);
+
+    const beneficiarioIds = [
+      ...new Set(movs.map((m) => m.beneficiarioId).filter((x): x is string => !!x)),
+    ];
+    const beneficiarios = beneficiarioIds.length
+      ? await this.prisma.beneficiario.findMany({
+          where: { id: { in: beneficiarioIds } },
+          select: { id: true, nombre: true, tipo: true },
+        })
+      : [];
+
+    const hechos: Array<{
+      m: string;
+      f: string;
+      o: string | null;
+      c: string | null;
+      b: string | null;
+      j: string;
+      p: string;
+      ars: number;
+      usd: number;
+    }> = [];
+
+    for (const mov of movs) {
+      const base = {
+        m: mov.id,
+        f: mov.fecha.toISOString().slice(0, 10),
+        c: mov.categoriaId,
+        b: mov.beneficiarioId,
+        j: mov.cajaId,
+        p: mov.medioPago,
+      };
+      if (mov.imputaciones.length === 0) {
+        hechos.push({
+          ...base,
+          o: null,
+          ars: Number(mov.montoArs.toFixed(2)),
+          usd: Number(mov.montoUsd.toFixed(2)),
+        });
+        continue;
+      }
+      for (const imp of mov.imputaciones) {
+        hechos.push({
+          ...base,
+          o: imp.obraId,
+          ars: Number(this.calcularParteArs(imp.monto, mov.monto, mov.montoArs)),
+          usd: Number(this.calcularParteUsd(imp.monto, mov.monto, mov.montoUsd)),
+        });
+      }
+    }
+
+    return {
+      obras: obras.map((o) => ({
+        ...o,
+        montoContratado: o.montoContratado ? o.montoContratado.toFixed(2) : null,
+      })),
+      categorias,
+      beneficiarios,
+      cajas,
+      clientes,
+      hechos,
     };
   }
 
@@ -331,10 +456,24 @@ export class ReportesService {
     beneficiarioId?: string;
     desde?: Date;
     hasta?: Date;
+    /** Filtros múltiples del panel de analítica (ids separados por coma). */
+    soloEgresos?: boolean;
+    obraIds?: string[];
+    sinObra?: boolean;
+    categoriaIds?: string[];
+    beneficiarioIds?: string[];
+    cajaIds?: string[];
+    medios?: string[];
   }): Promise<ExcelJS.Buffer> {
     const where: Prisma.MovimientoWhereInput = {
       estado: { in: [EstadoMovimiento.CONFIRMADO, EstadoMovimiento.REVERSA] },
+      deletedAt: null,
     };
+    const and: Prisma.MovimientoWhereInput[] = [];
+    if (filtros.soloEgresos) {
+      where.tipo = TipoMovimiento.EGRESO;
+      where.estado = EstadoMovimiento.CONFIRMADO;
+    }
     if (filtros.cajaId) where.cajaId = filtros.cajaId;
     if (filtros.beneficiarioId) where.beneficiarioId = filtros.beneficiarioId;
     if (filtros.desde || filtros.hasta) {
@@ -343,6 +482,23 @@ export class ReportesService {
     if (filtros.obraId) {
       where.imputaciones = { some: { obraId: filtros.obraId } };
     }
+    if (filtros.obraIds?.length || filtros.sinObra) {
+      const ors: Prisma.MovimientoWhereInput[] = [];
+      if (filtros.obraIds?.length) {
+        ors.push({ imputaciones: { some: { obraId: { in: filtros.obraIds } } } });
+      }
+      if (filtros.sinObra) ors.push({ imputaciones: { none: {} } });
+      and.push({ OR: ors });
+    }
+    if (filtros.categoriaIds?.length) and.push({ categoriaId: { in: filtros.categoriaIds } });
+    if (filtros.beneficiarioIds?.length) {
+      and.push({ beneficiarioId: { in: filtros.beneficiarioIds } });
+    }
+    if (filtros.cajaIds?.length) and.push({ cajaId: { in: filtros.cajaIds } });
+    if (filtros.medios?.length) {
+      and.push({ medioPago: { in: filtros.medios as Prisma.EnumMedioPagoFilter['in'] } });
+    }
+    if (and.length) where.AND = and;
 
     const movs = await this.prisma.movimiento.findMany({
       where,
@@ -411,6 +567,7 @@ export class ReportesService {
         movimiento: {
           tipo: TipoMovimiento.EGRESO,
           estado: { in: [EstadoMovimiento.CONFIRMADO, EstadoMovimiento.REVERSA] },
+          deletedAt: null,
           fecha: { gte: filtros.desde, lte: filtros.hasta },
         },
       },
