@@ -217,6 +217,20 @@ describe('calcularSubtotalLiquidacionEmpleado', () => {
     ).toBe('250000');
   });
 
+  it('suma días de viaje (cantidad × jornal de la zona) a los jornales', () => {
+    expect(
+      calcularSubtotalLiquidacionEmpleado({
+        ...vacio,
+        dias: '3',
+        jornal: '47000',
+        viajes: [
+          { cantidad: '2', valorUnitario: '90000' },
+          { cantidad: '1', valorUnitario: '6000.50' },
+        ],
+      }).toString(),
+    ).toBe('327000.5');
+  });
+
   it('suma jornales + horas extra con jornal/8', () => {
     expect(
       calcularSubtotalLiquidacionEmpleado({

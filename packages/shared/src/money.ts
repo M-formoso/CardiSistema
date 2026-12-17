@@ -213,6 +213,8 @@ export type SubtotalLiquidacionEmpleadoInput = {
   viaticos: Array<{ monto: MontoInput }>;
   bonos: Array<{ monto: MontoInput }>;
   boletos: Array<{ cantidad: MontoInput; valorUnitario: MontoInput }>;
+  /** Días de viaje: cantidad × jornal de la zona (o el valor que se cargue a mano). */
+  viajes?: Array<{ cantidad: MontoInput; valorUnitario: MontoInput }>;
   prestamoEntregado?: MontoInput | null;
   aplicacionesPrestamo?: Array<{ monto: MontoInput }>;
 };
@@ -255,7 +257,11 @@ export function calcularSubtotalLiquidacionEmpleado(
     (acc, b) => acc.add(toDecimalFlexible(b.cantidad).mul(toDecimalFlexible(b.valorUnitario))),
     new Decimal(0),
   );
-  const prestamoEntregado = toDecimalFlexible(input.prestamoEntregado);
+  const viajes = (input.viajes ?? []).reduce(
+    (acc, v) => acc.add(toDecimalFlexible(v.cantidad).mul(toDecimalFlexible(v.valorUnitario))),
+    new Decimal(0),
+  );
+    const prestamoEntregado = toDecimalFlexible(input.prestamoEntregado);
   const aplicaciones = sumarMontos(input.aplicacionesPrestamo ?? []);
 
   return redondearMonto(
@@ -265,6 +271,7 @@ export function calcularSubtotalLiquidacionEmpleado(
       .add(viaticos)
       .add(bonos)
       .add(boletos)
+      .add(viajes)
       .add(prestamoEntregado)
       .sub(aplicaciones),
   );

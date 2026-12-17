@@ -347,6 +347,18 @@ type LineaBoleto = {
   cantidadTocada?: boolean;
 };
 
+/** Días de viaje: cantidad × jornal de la zona. `zona` es el nombre del
+ *  jornal por zona del empleado ('' = valor cargado a mano). El valor se
+ *  precarga con el de la zona y se puede cambiar. */
+type LineaViaje = {
+  zona: string;
+  cantidad: string;
+  valorUnitario: string;
+  descripcion: string;
+};
+
+type ZonaEmpleado = { nombre: string; monto: number; valorHoraExtra: number };
+
 /** Historial de valores unitarios de boleto usados — persistido en el
  *  navegador. Se muestra al enfocar el campo "valor por unidad" para elegir
  *  rápido un precio ya usado. Reunión Dani 3/12. Guardamos como array de
@@ -393,11 +405,9 @@ type EmpleadoCargado = {
   nombre: string;
   jornal: number;
   valorHoraExtra: number;
-  /** Zona activa — reunión Marcelo 2026-12-17. "Normal" usa el jornal del
-   *  legajo; cualquier otro nombre usa el jornal de EmpleadoJornalZona. */
-  zonaNombre: string;
-  /** Zonas adicionales del empleado — se hidratan al seleccionarlo. */
-  zonasDisponibles: Array<{ nombre: string; monto: number; valorHoraExtra: number }>;
+  /** Jornales por zona del empleado (ej. "Interior"): precargan el valor
+   *  del cargo "Viaje". Se hidratan al seleccionarlo. */
+  zonasDisponibles: ZonaEmpleado[];
   dias: string;
   horasExtras: string;
   descripcion: string;
@@ -405,6 +415,7 @@ type EmpleadoCargado = {
   viaticos: LineaExtra[];
   bonos: LineaExtra[];
   boletos: LineaBoleto[];
+  viajes: LineaViaje[];
   prestamoNuevo: PrestamoNuevo | null;
   /** prestamoId → monto a aplicar esta semana. Vacío/0 = no aplicar. */
   aplicacionesPrestamo: Record<string, string>;
@@ -482,6 +493,10 @@ function NuevaCertificacionWizard({
         cantidad: l.cantidad || '0',
         valorUnitario: l.valorUnitario || '0',
       })),
+      viajes: e.viajes.map((l) => ({
+        cantidad: l.cantidad || '0',
+        valorUnitario: l.valorUnitario || '0',
+      })),
       prestamoEntregado: e.prestamoNuevo?.monto ?? '0',
       aplicacionesPrestamo: Object.values(e.aplicacionesPrestamo).map((v) => ({
         monto: v || '0',
@@ -518,7 +533,6 @@ function NuevaCertificacionWizard({
           nombre: emp.nombre,
           jornal: Number(emp.legajo?.jornal ?? 0),
           valorHoraExtra: Number(emp.legajo?.valorHoraExtra ?? 0),
-          zonaNombre: 'Normal',
           zonasDisponibles: zonas,
           dias: '',
           horasExtras: '',
@@ -527,6 +541,7 @@ function NuevaCertificacionWizard({
           viaticos: [],
           bonos: [],
           boletos: [],
+          viajes: [],
           prestamoNuevo: null,
           aplicacionesPrestamo: {},
         },
@@ -560,6 +575,9 @@ function NuevaCertificacionWizard({
         const boletosValidos = s.boletos.filter(
           (l) => Number(l.cantidad) > 0 && Number(l.valorUnitario) > 0,
         );
+        const viajesValidos = s.viajes.filter(
+          (l) => Number(l.cantidad) > 0 && Number(l.valorUnitario) > 0,
+        );
         const prestamoEntr = Number(s.prestamoNuevo?.monto) || 0;
         return (
           d <= 0 &&
@@ -568,12 +586,13 @@ function NuevaCertificacionWizard({
           viatValidos.length === 0 &&
           bonosValidos.length === 0 &&
           boletosValidos.length === 0 &&
+          viajesValidos.length === 0 &&
           prestamoEntr <= 0
         );
       });
       if (sinPago.length > 0) {
         throw new Error(
-          `Cargá días, horas, líneas por tanto, viáticos, bonos, boletos o un préstamo para: ${sinPago.map((s) => s.nombre).join(', ')}`,
+          `Cargá días, horas, viajes, líneas por tanto, viáticos, bonos, boletos o un préstamo para: ${sinPago.map((s) => s.nombre).join(', ')}`,
         );
       }
       // Validar que las líneas por tanto con monto tengan obra
@@ -688,6 +707,21 @@ function NuevaCertificacionWizard({
               cantidad: cant,
               valorUnitario: vu,
               monto: m,
+            });
+          }
+        }
+        // Viajes → JORNAL_ESPECIAL con cantidad × jornal de la zona.
+        for (const l of s.viajes) {
+          const cant = Number(l.cantidad) || 0;
+          const vu = Number(l.valorUnitario) || 0;
+          if (cant > 0 && vu > 0) {
+            const base = `Viaje${l.zona ? ` (${l.zona})` : ''}: ${cant} día${cant === 1 ? '' : 's'}`;
+            conceptos.push({
+              tipo: 'JORNAL_ESPECIAL',
+              descripcion: l.descripcion.trim() ? `${base} · ${l.descripcion.trim()}` : base,
+              cantidad: cant,
+              valorUnitario: vu,
+              monto: cant * vu,
             });
           }
         }
@@ -960,47 +994,6 @@ function NuevaCertificacionWizard({
                           <X className="h-4 w-4" />
                         </button>
                       </div>
-                      {/* Selector de zona — solo aparece si el operario tiene
-                          jornales por zona cargados (Marcelo 2026-12-17). */}
-                      {s.zonasDisponibles.length > 0 && (
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="text-muted">Zona:</span>
-                          {[
-                            { nombre: 'Normal', monto: 0, valorHoraExtra: 0 },
-                            ...s.zonasDisponibles,
-                          ].map((z) => (
-                            <button
-                              key={z.nombre}
-                              type="button"
-                              onClick={() => {
-                                const origLegajo =
-                                  empleados.find((e) => e.id === s.empleadoId)?.legajo;
-                                const jornalNuevo =
-                                  z.nombre === 'Normal'
-                                    ? Number(origLegajo?.jornal ?? 0)
-                                    : z.monto;
-                                const heNuevo =
-                                  z.nombre === 'Normal'
-                                    ? Number(origLegajo?.valorHoraExtra ?? 0)
-                                    : z.valorHoraExtra;
-                                actualizarEmpleado(s.empleadoId, {
-                                  zonaNombre: z.nombre,
-                                  jornal: jornalNuevo,
-                                  valorHoraExtra: heNuevo,
-                                });
-                              }}
-                              className={`px-2 py-0.5 rounded-full border transition-colors ${
-                                s.zonaNombre === z.nombre
-                                  ? 'bg-primary text-primary-foreground border-primary'
-                                  : 'bg-background text-foreground border-border hover:border-primary/60'
-                              }`}
-                            >
-                              {z.nombre}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
                       <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-sm">
                         <div className="space-y-1">
                           <Label className="text-xs">Jornal</Label>
@@ -1156,6 +1149,15 @@ function NuevaCertificacionWizard({
                           empleados que solo cobran jornales. El botón
                           "+ Agregar cargo" abajo permite sumarlos cuando se
                           necesitan. */}
+                      {s.viajes.length > 0 && (
+                        <ViajeBlock
+                          lineas={s.viajes}
+                          zonas={s.zonasDisponibles}
+                          onChange={(nuevas) =>
+                            actualizarEmpleado(s.empleadoId, { viajes: nuevas })
+                          }
+                        />
+                      )}
                       {s.viaticos.length > 0 && (
                         <ExtrasBlock
                           titulo="Viáticos"
@@ -1212,6 +1214,12 @@ function NuevaCertificacionWizard({
                         tieneViaticos={s.viaticos.length > 0}
                         tieneBonos={s.bonos.length > 0}
                         tieneBoletos={s.boletos.length > 0}
+                        tieneViajes={s.viajes.length > 0}
+                        onAgregarViaje={() =>
+                          actualizarEmpleado(s.empleadoId, {
+                            viajes: [...s.viajes, lineaViajeNueva(s.zonasDisponibles)],
+                          })
+                        }
                         tienePrestamoNuevo={s.prestamoNuevo !== null}
                         onAgregarLinea={() =>
                           actualizarEmpleado(s.empleadoId, {
@@ -1359,6 +1367,8 @@ function AgregarCargoDropdown({
   tieneViaticos,
   tieneBonos,
   tieneBoletos,
+  tieneViajes,
+  onAgregarViaje,
   tienePrestamoNuevo,
   onAgregarLinea,
   onAgregarViatico,
@@ -1370,6 +1380,8 @@ function AgregarCargoDropdown({
   tieneViaticos: boolean;
   tieneBonos: boolean;
   tieneBoletos: boolean;
+  tieneViajes: boolean;
+  onAgregarViaje: () => void;
   tienePrestamoNuevo: boolean;
   onAgregarLinea: () => void;
   onAgregarViatico: () => void;
@@ -1412,6 +1424,14 @@ function AgregarCargoDropdown({
               }}
             />
           )}
+          <OpcionAgregar
+            label={tieneViajes ? 'Otro viaje' : 'Viaje'}
+            hint="Días de viaje con el jornal de la zona"
+            onClick={() => {
+              onAgregarViaje();
+              setOpen(false);
+            }}
+          />
           <OpcionAgregar
             label={tieneViaticos ? 'Otro viático' : 'Viático'}
             hint="Gasto interno (no suma a cta cte)"
@@ -1670,6 +1690,128 @@ function NuevaCategoriaInline({
  *    la línea queda "tocada" y se respeta lo que puso.
  *  - El `valorUnitario` se precarga desde localStorage (último usado) y se
  *    actualiza allí cada vez que el usuario lo edita. */
+/** Línea de viaje nueva: precarga la primera zona del empleado (si tiene). */
+function lineaViajeNueva(zonas: ZonaEmpleado[]): LineaViaje {
+  const z = zonas[0];
+  return {
+    zona: z?.nombre ?? '',
+    cantidad: '',
+    valorUnitario: z ? String(z.monto) : '',
+    descripcion: '',
+  };
+}
+
+/**
+ * Cargo "Viaje": días de viaje × jornal de la zona. El valor se trae del
+ * jornal por zona configurado en "Jornales y actualizaciones" y se puede
+ * cambiar a mano para esta certificación (no modifica lo configurado).
+ */
+function ViajeBlock({
+  lineas,
+  zonas,
+  onChange,
+}: {
+  lineas: LineaViaje[];
+  zonas: ZonaEmpleado[];
+  onChange: (nuevas: LineaViaje[]) => void;
+}) {
+  const opciones = zonas.map((z) => ({
+    value: z.nombre,
+    label: `${z.nombre} · ${formatearMonto(z.monto, 'ARS')}/día`,
+  }));
+  const set = (idx: number, patch: Partial<LineaViaje>) =>
+    onChange(lineas.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
+
+  return (
+    <div className="rounded-md border border-primary/40 bg-primary/5 p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-xs font-semibold uppercase tracking-wide text-primary">
+          Viajes
+        </Label>
+        <span className="text-[11px] text-muted">Días × jornal de la zona</span>
+      </div>
+      {zonas.length === 0 && (
+        <p className="text-[11px] text-muted">
+          Este empleado no tiene jornales por zona: cargá el valor a mano o configuralo en
+          "Jornales y actualizaciones" para que se complete solo.
+        </p>
+      )}
+      {lineas.map((l, idx) => {
+        const total = (Number(l.cantidad) || 0) * (Number(l.valorUnitario) || 0);
+        const zona = zonas.find((z) => z.nombre === l.zona);
+        const editado = zona != null && Number(l.valorUnitario) !== zona.monto;
+        return (
+          <div key={idx} className="space-y-1">
+            <div className="grid grid-cols-[1fr_80px_140px_1fr_auto] gap-2 items-center">
+              <Combobox
+                options={opciones}
+                value={l.zona}
+                onChange={(v) => {
+                  const z = zonas.find((x) => x.nombre === v);
+                  set(idx, { zona: v, valorUnitario: z ? String(z.monto) : l.valorUnitario });
+                }}
+                placeholder={zonas.length ? 'Elegí la zona' : 'Valor a mano'}
+                allLabel="Valor a mano"
+                size="sm"
+              />
+              <Input
+                type="number"
+                min="0"
+                step="0.5"
+                value={l.cantidad}
+                onChange={(e) => set(idx, { cantidad: e.target.value })}
+                placeholder="Días"
+                aria-label="Días de viaje"
+                className="h-8 text-xs num text-right"
+              />
+              <MoneyInput
+                value={l.valorUnitario}
+                onChange={(v) => set(idx, { valorUnitario: v })}
+                placeholder="$ por día"
+                aria-label="Jornal de viaje por día"
+                className="h-8 text-xs"
+              />
+              <div className="flex items-center gap-2">
+                <Input
+                  value={l.descripcion}
+                  onChange={(e) => set(idx, { descripcion: e.target.value })}
+                  placeholder="Detalle (opcional)"
+                  className="h-8 text-xs"
+                />
+                <span className="text-xs num text-primary font-medium shrink-0">
+                  = {formatearMonto(total, 'ARS')}
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label="Quitar viaje"
+                onClick={() => onChange(lineas.filter((_, i) => i !== idx))}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+            {editado && zona && (
+              <p className="text-[11px] text-muted">
+                Valor cambiado a mano (el de {zona.nombre} es {formatearMonto(zona.monto, 'ARS')}).{' '}
+                <button
+                  type="button"
+                  className="underline hover:text-foreground"
+                  onClick={() => set(idx, { valorUnitario: String(zona.monto) })}
+                >
+                  Volver al de la zona
+                </button>
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function BoletoBlock({
   lineas,
   obrasOpts,

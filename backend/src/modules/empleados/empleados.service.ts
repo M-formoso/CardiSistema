@@ -70,6 +70,8 @@ export class EmpleadosService {
               include: {
                 empresa: { select: { id: true, nombre: true } },
                 categoria: { select: { id: true, codigo: true, nombre: true } },
+                // La certificación los usa para precargar el jornal de viaje.
+                jornalesZona: { orderBy: { nombre: 'asc' } },
               },
             }
           : { select: { situacionFiscal: true, empresaId: true, categoriaId: true, obraActualId: true } },
