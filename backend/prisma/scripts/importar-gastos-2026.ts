@@ -170,7 +170,7 @@ function normalizarObra(raw: string): string {
   // Casos exactos: respetar capitalización del seed.
   const exactos: Record<string, string> = {
     'MON PETIT': 'Mon Petit',
-    'RIALTO COMPLEJO': 'Rialto Complejo',
+    'RIALTO COMPLEJO': 'Rialto',
     'GENERAL PAZ': 'General Paz',
     'TIERRA ALTA': 'Tierra Alta',
     BOWUER: 'Bower',
