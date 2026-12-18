@@ -209,11 +209,8 @@ export function NuevoEgresoDialog({
   const disponibleCheque = chequeSel ? Number(chequeSel.monto) - sumaLineas : 0;
 
   // Modo "General automático": tipo=General y el usuario no abrió el detalle.
-  // Reparte el monto en partes iguales entre obras ACTIVAS sin pedir nada.
-  const obrasActivasParaReparto = useMemo(
-    () => obras.filter((o) => o.estado === 'ACTIVA'),
-    [obras],
-  );
+  // El gasto va entero a la obra General (no se reparte entre las obras).
+  // Reunión 18/12: Cardi no quiere prorratear los gastos generales.
   const modoGeneralAuto = tipoEgreso === 'GENERAL' && !verDetalleImputacionGeneral;
 
   const esPrestamoEmpleado = categoriaSel?.codigo === 'PREST_EMP';
@@ -292,10 +289,7 @@ export function NuevoEgresoDialog({
     if (modoCheque && !chequeId) return false;
 
     // Modo General automático: alcanza con caja + monto + categoría.
-    // Reparte solo entre obras activas (al menos una tiene que haber).
-    if (modoGeneralAuto) {
-      return obrasActivasParaReparto.length > 0;
-    }
+    if (modoGeneralAuto) return true;
 
     // Modo vehículos:
     //  - 1 vehículo → solo necesita vehiculoId (el monto es el total).
@@ -335,7 +329,6 @@ export function NuevoEgresoDialog({
     diferenciaVeh,
     modoVehiculos,
     modoGeneralAuto,
-    obrasActivasParaReparto.length,
     prestamoRequiereEmpleado,
     modoCheque,
     chequeId,
@@ -370,16 +363,8 @@ export function NuevoEgresoDialog({
       // Modo normal: imputación a obras
       let imputaciones: Array<{ obraId: string; monto: number }>;
       if (modoGeneralAuto) {
-        // Reparto automático en partes iguales entre obras ACTIVAS.
-        // El redondeo final va a la última obra para que la suma cierre exacto.
-        const parte = Math.round((totalNum / obrasActivasParaReparto.length) * 100) / 100;
-        const montos = obrasActivasParaReparto.map(() => parte);
-        const suma = montos.reduce((a, b) => a + b, 0);
-        montos[montos.length - 1] += Math.round((totalNum - suma) * 100) / 100;
-        imputaciones = obrasActivasParaReparto.map((o, i) => ({
-          obraId: o.id,
-          monto: montos[i],
-        }));
+        // Sin imputación: el backend lo imputa 100% a la obra General.
+        imputaciones = [];
       } else if (esPagoProveedor) {
         imputaciones = lineas
           .filter((l) => l.obraId && Number(l.monto) > 0)
@@ -990,37 +975,21 @@ export function NuevoEgresoDialog({
             <div className="rounded-md border border-primary/30 bg-primary/5 p-3 space-y-1.5">
               <div className="flex items-start justify-between gap-2 flex-wrap">
                 <div className="text-sm">
-                  <div className="font-medium text-foreground">
-                    Reparto automático entre obras activas
-                  </div>
+                  <div className="font-medium text-foreground">Va a la obra General</div>
                   <div className="text-[11px] text-muted">
-                    {obrasActivasParaReparto.length > 0
-                      ? `El monto se dividirá en partes iguales entre las ${obrasActivasParaReparto.length} obras activas.`
-                      : 'No hay obras activas — no se puede repartir. Activá al menos una en Obras.'}
+                    El gasto se imputa entero a General, sin repartirlo entre las obras.
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    // Al abrir el detalle, pre-llenar las líneas con el reparto
-                    // propuesto para que el usuario vea y pueda editar.
-                    if (obrasActivasParaReparto.length > 0 && totalNum > 0) {
-                      const parte = Math.round((totalNum / obrasActivasParaReparto.length) * 100) / 100;
-                      const montos = obrasActivasParaReparto.map(() => parte);
-                      const suma = montos.reduce((a, b) => a + b, 0);
-                      montos[montos.length - 1] += Math.round((totalNum - suma) * 100) / 100;
-                      setLineas(
-                        obrasActivasParaReparto.map((o, i) => ({
-                          obraId: o.id,
-                          monto: montos[i].toFixed(2),
-                        })),
-                      );
-                    }
+                    // Si el gasto es de una obra puntual, se elige a mano.
+                    setLineas([{ obraId: '', monto: '' }]);
                     setVerDetalleImputacionGeneral(true);
                   }}
                   className="text-xs text-primary hover:underline shrink-0"
                 >
-                  Ver detalle de imputación
+                  Imputar a una obra
                 </button>
               </div>
             </div>
@@ -1056,9 +1025,9 @@ export function NuevoEgresoDialog({
                     variant="ghost"
                     size="sm"
                     onClick={() => setVerDetalleImputacionGeneral(false)}
-                    title="Volver al reparto automático entre obras activas"
+                    title="Imputar entero a la obra General"
                   >
-                    Volver a automático
+                    Mandar a General
                   </Button>
                 )}
                 {!esPagoProveedor && lineas.length > 1 && (

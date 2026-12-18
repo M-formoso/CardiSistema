@@ -102,6 +102,13 @@ export function MovimientoEditarDialog({
     [obras],
   );
 
+  // Obra General: para pasar de un saque un gasto repartido entre todas las
+  // obras a "gasto general" (reunión 18/12).
+  // Misma elección que el backend: la GENERAL activa más antigua.
+  const obraGeneral = obras
+    .filter((o) => o.tipo === 'GENERAL' && o.activo)
+    .sort((x, y) => x.createdAt.localeCompare(y.createdAt))[0];
+
   const esEgresoConImputaciones = movimiento?.tipo === 'EGRESO';
   const esIngreso = movimiento?.tipo === 'INGRESO';
   const montoNum = movimiento ? Number(movimiento.monto) : 0;
@@ -238,15 +245,33 @@ export function MovimientoEditarDialog({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label>Imputación a obra(s)</Label>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setLineas((prev) => [...prev, { obraId: '', monto: '' }])}
-                  >
-                    <Plus className="h-3 w-3 mr-1" />
-                    Agregar obra
-                  </Button>
+                  <div className="flex gap-2">
+                    {obraGeneral &&
+                      !(lineas.length === 1 && lineas[0].obraId === obraGeneral.id) && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setLineas([
+                              { obraId: obraGeneral.id, monto: String(movimiento.monto) },
+                            ])
+                          }
+                          title="Imputar el monto entero a la obra General"
+                        >
+                          Mandar todo a General
+                        </Button>
+                      )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setLineas((prev) => [...prev, { obraId: '', monto: '' }])}
+                    >
+                      <Plus className="h-3 w-3 mr-1" />
+                      Agregar obra
+                    </Button>
+                  </div>
                 </div>
                 <div className="space-y-2">
                   {lineas.map((l, idx) => (
