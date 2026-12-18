@@ -354,6 +354,9 @@ type LineaViaje = {
   zona: string;
   cantidad: string;
   valorUnitario: string;
+  /** Horas extra hechas en el viaje, al valor de hora extra de la zona. */
+  horasExtra: string;
+  valorHoraExtra: string;
   descripcion: string;
 };
 
@@ -493,10 +496,10 @@ function NuevaCertificacionWizard({
         cantidad: l.cantidad || '0',
         valorUnitario: l.valorUnitario || '0',
       })),
-      viajes: e.viajes.map((l) => ({
-        cantidad: l.cantidad || '0',
-        valorUnitario: l.valorUnitario || '0',
-      })),
+      viajes: e.viajes.flatMap((l) => [
+        { cantidad: l.cantidad || '0', valorUnitario: l.valorUnitario || '0' },
+        { cantidad: l.horasExtra || '0', valorUnitario: l.valorHoraExtra || '0' },
+      ]),
       prestamoEntregado: e.prestamoNuevo?.monto ?? '0',
       aplicacionesPrestamo: Object.values(e.aplicacionesPrestamo).map((v) => ({
         monto: v || '0',
@@ -576,7 +579,9 @@ function NuevaCertificacionWizard({
           (l) => Number(l.cantidad) > 0 && Number(l.valorUnitario) > 0,
         );
         const viajesValidos = s.viajes.filter(
-          (l) => Number(l.cantidad) > 0 && Number(l.valorUnitario) > 0,
+          (l) =>
+            (Number(l.cantidad) > 0 && Number(l.valorUnitario) > 0) ||
+            (Number(l.horasExtra) > 0 && Number(l.valorHoraExtra) > 0),
         );
         const prestamoEntr = Number(s.prestamoNuevo?.monto) || 0;
         return (
@@ -722,6 +727,18 @@ function NuevaCertificacionWizard({
               cantidad: cant,
               valorUnitario: vu,
               monto: cant * vu,
+            });
+          }
+          // Horas extra del viaje → HORAS_EXTRA al valor de hora extra de la zona.
+          const hs = Number(l.horasExtra) || 0;
+          const vhe = Number(l.valorHoraExtra) || 0;
+          if (hs > 0 && vhe > 0) {
+            conceptos.push({
+              tipo: 'HORAS_EXTRA',
+              descripcion: `Viaje${l.zona ? ` (${l.zona})` : ''}: ${hs} hora${hs === 1 ? '' : 's'} extra`,
+              cantidad: hs,
+              valorUnitario: vhe,
+              monto: hs * vhe,
             });
           }
         }
@@ -1426,7 +1443,7 @@ function AgregarCargoDropdown({
           )}
           <OpcionAgregar
             label={tieneViajes ? 'Otro viaje' : 'Viaje'}
-            hint="Días de viaje con el jornal de la zona"
+            hint="Días y horas extra de viaje al valor de la zona"
             onClick={() => {
               onAgregarViaje();
               setOpen(false);
@@ -1697,6 +1714,8 @@ function lineaViajeNueva(zonas: ZonaEmpleado[]): LineaViaje {
     zona: z?.nombre ?? '',
     cantidad: '',
     valorUnitario: z ? String(z.monto) : '',
+    horasExtra: '',
+    valorHoraExtra: z ? String(z.valorHoraExtra) : '',
     descripcion: '',
   };
 }
@@ -1728,7 +1747,7 @@ function ViajeBlock({
         <Label className="text-xs font-semibold uppercase tracking-wide text-primary">
           Viajes
         </Label>
-        <span className="text-[11px] text-muted">Días × jornal de la zona</span>
+        <span className="text-[11px] text-muted">Días y horas extra al valor de la zona</span>
       </div>
       {zonas.length === 0 && (
         <p className="text-[11px] text-muted">
@@ -1737,9 +1756,14 @@ function ViajeBlock({
         </p>
       )}
       {lineas.map((l, idx) => {
-        const total = (Number(l.cantidad) || 0) * (Number(l.valorUnitario) || 0);
+        const total =
+          (Number(l.cantidad) || 0) * (Number(l.valorUnitario) || 0) +
+          (Number(l.horasExtra) || 0) * (Number(l.valorHoraExtra) || 0);
         const zona = zonas.find((z) => z.nombre === l.zona);
-        const editado = zona != null && Number(l.valorUnitario) !== zona.monto;
+        const editado =
+          zona != null &&
+          (Number(l.valorUnitario) !== zona.monto ||
+            Number(l.valorHoraExtra) !== zona.valorHoraExtra);
         return (
           <div key={idx} className="space-y-1">
             <div className="grid grid-cols-[1fr_80px_140px_1fr_auto] gap-2 items-center">
@@ -1748,7 +1772,12 @@ function ViajeBlock({
                 value={l.zona}
                 onChange={(v) => {
                   const z = zonas.find((x) => x.nombre === v);
-                  set(idx, { zona: v, valorUnitario: z ? String(z.monto) : l.valorUnitario });
+                  set(
+                    idx,
+                    z
+                      ? { zona: v, valorUnitario: String(z.monto), valorHoraExtra: String(z.valorHoraExtra) }
+                      : { zona: v },
+                  );
                 }}
                 placeholder={zonas.length ? 'Elegí la zona' : 'Valor a mano'}
                 allLabel="Valor a mano"
@@ -1793,15 +1822,43 @@ function ViajeBlock({
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
+            <div className="grid grid-cols-[1fr_80px_140px_1fr_auto] gap-2 items-center">
+              <span className="text-[11px] text-muted text-right pr-1">Horas extra del viaje</span>
+              <Input
+                type="number"
+                min="0"
+                step="0.5"
+                value={l.horasExtra}
+                onChange={(e) => set(idx, { horasExtra: e.target.value })}
+                placeholder="Hs"
+                aria-label="Horas extra del viaje"
+                className="h-8 text-xs num text-right"
+              />
+              <MoneyInput
+                value={l.valorHoraExtra}
+                onChange={(v) => set(idx, { valorHoraExtra: v })}
+                placeholder="$ por hora"
+                aria-label="Valor de la hora extra de viaje"
+                className="h-8 text-xs"
+              />
+              <span />
+              <span className="w-8" />
+            </div>
             {editado && zona && (
               <p className="text-[11px] text-muted">
-                Valor cambiado a mano (el de {zona.nombre} es {formatearMonto(zona.monto, 'ARS')}).{' '}
+                Valor cambiado a mano (en {zona.nombre}: {formatearMonto(zona.monto, 'ARS')}/día y{' '}
+                {formatearMonto(zona.valorHoraExtra, 'ARS')}/hora extra).{' '}
                 <button
                   type="button"
                   className="underline hover:text-foreground"
-                  onClick={() => set(idx, { valorUnitario: String(zona.monto) })}
+                  onClick={() =>
+                    set(idx, {
+                      valorUnitario: String(zona.monto),
+                      valorHoraExtra: String(zona.valorHoraExtra),
+                    })
+                  }
                 >
-                  Volver al de la zona
+                  Volver a los de la zona
                 </button>
               </p>
             )}
