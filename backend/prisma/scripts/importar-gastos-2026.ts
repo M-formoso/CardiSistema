@@ -635,10 +635,12 @@ async function upsertObras(filas: Fila[], dryRun: boolean) {
   for (const nombre of faltantes) {
     const spec = OBRAS_A_CREAR.find((o) => o.nombre === nombre);
     const activo = spec?.activo ?? true;
-    console.log(`  + crear "${nombre}" (${activo ? 'activa' : 'inactiva'})`);
+    // "General" es la obra tipo GENERAL (gastos de empresa); el resto son OBRA.
+    const tipoObra: 'OBRA' | 'GENERAL' = nombre === 'General' ? 'GENERAL' : 'OBRA';
+    console.log(`  + crear "${nombre}" (${tipoObra}, ${activo ? 'activa' : 'inactiva'})`);
     if (!dryRun) {
       const creada = await prisma.obra.create({
-        data: { nombre, tipo: 'OBRA', estado: 'ACTIVA', activo },
+        data: { nombre, tipo: tipoObra, estado: 'ACTIVA', activo },
         select: { id: true, nombre: true },
       });
       existentesMap.set(creada.nombre, creada.id);

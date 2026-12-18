@@ -84,7 +84,7 @@ const OBRAS_CONOCIDAS = [
   { nombre: 'Biro Oliva', tipo: TipoObra.OBRA, estadoHistorico: true },
   // Especiales
   { nombre: 'Varios', tipo: TipoObra.UNIDAD_NEGOCIO },
-  { nombre: 'Gastos generales', tipo: TipoObra.GENERAL },
+  { nombre: 'General', tipo: TipoObra.GENERAL },
 ] as const;
 
 /**
