@@ -482,15 +482,22 @@ export class ReportesService {
     if (filtros.desde || filtros.hasta) {
       where.fecha = { gte: filtros.desde, lte: filtros.hasta };
     }
+    // Los ingresos no llevan imputaciones: su obra va en obraIngresoId.
     if (filtros.obraId) {
-      where.imputaciones = { some: { obraId: filtros.obraId } };
+      and.push({
+        OR: [
+          { imputaciones: { some: { obraId: filtros.obraId } } },
+          { obraIngresoId: filtros.obraId },
+        ],
+      });
     }
     if (filtros.obraIds?.length || filtros.sinObra) {
       const ors: Prisma.MovimientoWhereInput[] = [];
       if (filtros.obraIds?.length) {
         ors.push({ imputaciones: { some: { obraId: { in: filtros.obraIds } } } });
+        ors.push({ obraIngresoId: { in: filtros.obraIds } });
       }
-      if (filtros.sinObra) ors.push({ imputaciones: { none: {} } });
+      if (filtros.sinObra) ors.push({ imputaciones: { none: {} }, obraIngresoId: null });
       and.push({ OR: ors });
     }
     if (filtros.categoriaIds?.length) and.push({ categoriaId: { in: filtros.categoriaIds } });
@@ -511,6 +518,7 @@ export class ReportesService {
         beneficiario: { select: { nombre: true } },
         categoria: { select: { codigo: true, nombre: true } },
         imputaciones: { include: { obra: { select: { nombre: true } } } },
+        obraIngreso: { select: { nombre: true } },
       },
       take: 5000,
     });
@@ -553,7 +561,9 @@ export class ReportesService {
         medioPago: m.medioPago,
         beneficiario: m.beneficiario?.nombre ?? '',
         categoria: m.categoria ? `${m.categoria.codigo} ${m.categoria.nombre}` : '',
-        obras: m.imputaciones.map((i) => i.obra.nombre).join(' / '),
+        obras: m.imputaciones.length
+          ? m.imputaciones.map((i) => i.obra.nombre).join(' / ')
+          : (m.obraIngreso?.nombre ?? ''),
         descripcion: m.descripcion ?? '',
       });
     });

@@ -103,6 +103,8 @@ export class MovimientosService {
           categoria: true,
           empresa: { select: { id: true, nombre: true } },
           imputaciones: { include: { obra: true } },
+          // Los ingresos no llevan imputaciones: su obra va acá.
+          obraIngreso: { select: { id: true, nombre: true } },
           cheque: true,
         },
       }),
@@ -1088,7 +1090,9 @@ export class MovimientosService {
         doc.font('Helvetica').fontSize(7).fillColor(TEXT);
       }
 
-      const obrasRaw = mov.imputaciones?.map((i) => i.obra.nombre).join(', ') ?? '';
+      const obrasRaw = mov.imputaciones?.length
+        ? mov.imputaciones.map((i) => i.obra.nombre).join(', ')
+        : (mov.obraIngreso?.nombre ?? '');
       const color =
         mov.tipo === TipoMovimiento.INGRESO
           ? '#047857'

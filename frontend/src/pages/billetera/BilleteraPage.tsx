@@ -896,10 +896,11 @@ function MovimientoRow({
     ? esGastoGeneral
       ? 'Gasto general'
       : m.imputaciones!.map((i) => i.obra.nombre).join(', ')
-    : null;
+    : // Los ingresos no llevan imputaciones: la obra va en obraIngreso.
+      (m.obraIngreso?.nombre ?? null);
   const obrasTooltip = cantImputaciones
     ? m.imputaciones!.map((i) => i.obra.nombre).join(', ')
-    : undefined;
+    : (m.obraIngreso?.nombre ?? undefined);
   return (
     <TableRow
       onClick={(e) => (modoSeleccion ? onToggleSelected(e) : onDetalle())}

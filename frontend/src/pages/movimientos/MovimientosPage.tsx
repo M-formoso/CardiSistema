@@ -167,7 +167,7 @@ export function MovimientosPage() {
                 <TableCell className="text-xs">
                   {m.imputaciones?.length
                     ? m.imputaciones.map((i) => i.obra.nombre).join(', ')
-                    : '—'}
+                    : (m.obraIngreso?.nombre ?? '—')}
                 </TableCell>
                 <TableCell>
                   <Badge variant={estadoVariante[m.estado]}>{m.estado}</Badge>
