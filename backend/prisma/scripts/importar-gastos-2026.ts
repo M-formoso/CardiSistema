@@ -173,7 +173,7 @@ function normalizarObra(raw: string): string {
     'RIALTO COMPLEJO': 'Rialto Complejo',
     'GENERAL PAZ': 'General Paz',
     'TIERRA ALTA': 'Tierra Alta',
-    BOWUER: 'Bowuer',
+    BOWUER: 'Bower',
     JOULE: 'Joule',
     WO: 'Wo',
     NAMBA: 'Namba',
@@ -307,7 +307,47 @@ type Resuelto = {
   beneficiarioTipo: TipoBeneficiario | null;
 };
 
+/**
+ * Resoluciones puntuales por línea del CSV (Marcelo 2026-12-17 WhatsApp).
+ * Son 10 filas que la planilla no clasificó y Marcelo nos pasó la
+ * resolución una por una. Se chequea antes de las reglas generales.
+ */
+const RESOLUCION_POR_LINEA: Record<number, Resuelto> = {
+  // 1, 4, 11 → general (categoría Varios)
+  10: { tipoMov: 'GENERAL', categoriaNombre: 'Varios', beneficiarioNombre: null, beneficiarioTipo: null }, // Braian y dario
+  772: { tipoMov: 'GENERAL', categoriaNombre: 'Varios', beneficiarioNombre: null, beneficiarioTipo: null }, // Maxi Dabar BsAs
+  1719: { tipoMov: 'GENERAL', categoriaNombre: 'Varios', beneficiarioNombre: null, beneficiarioTipo: null }, // Lentes Tuli
+  // 2, 6, 12, 15 → gastos y servicios Mecánico
+  84: { tipoMov: 'SERVICIO', categoriaNombre: 'Mecanico', beneficiarioNombre: null, beneficiarioTipo: null }, // Repuesto
+  1601: { tipoMov: 'SERVICIO', categoriaNombre: 'Mecanico', beneficiarioNombre: null, beneficiarioTipo: null }, // Bateria Camioneta
+  1755: { tipoMov: 'SERVICIO', categoriaNombre: 'Mecanico', beneficiarioNombre: null, beneficiarioTipo: null }, // Cubiertas Kangoo
+  1787: { tipoMov: 'SERVICIO', categoriaNombre: 'Mecanico', beneficiarioNombre: null, beneficiarioTipo: null }, // Repuestos Suran
+  // 3, 7 → retiro dueño Juan Pablo Picardi
+  235: {
+    tipoMov: 'GENERAL',
+    categoriaNombre: 'Retiro de dueños',
+    beneficiarioNombre: 'Juan Pablo Picardi',
+    beneficiarioTipo: TipoBeneficiario.EMPRESA_PAGADORA,
+  }, // Multa Juan pablo
+  1618: {
+    tipoMov: 'GENERAL',
+    categoriaNombre: 'Retiro de dueños',
+    beneficiarioNombre: 'Juan Pablo Picardi',
+    beneficiarioTipo: TipoBeneficiario.EMPRESA_PAGADORA,
+  }, // Juan Pablo Porton
+  // 5 → monotributo, Pablo = empleado de Rialto
+  1484: {
+    tipoMov: 'SERVICIO',
+    categoriaNombre: 'Monotributo',
+    beneficiarioNombre: 'Pablo (Rialto)',
+    beneficiarioTipo: TipoBeneficiario.EMPLEADO,
+  }, // Montibuto PAblo
+};
+
 function resolverFila(f: Fila): Resuelto {
+  // Resolución puntual por línea (Marcelo WhatsApp 2026-12-17).
+  if (RESOLUCION_POR_LINEA[f.linea]) return RESOLUCION_POR_LINEA[f.linea];
+
   const tipoRaw = corregirTypos(f.tipoRaw);
   const catRaw = corregirTypos(f.catRaw);
   const detRaw = corregirTypos(f.detRaw);
@@ -602,6 +642,9 @@ async function upsertObras(filas: Fila[], dryRun: boolean) {
         select: { id: true, nombre: true },
       });
       existentesMap.set(creada.nombre, creada.id);
+    } else {
+      // Simular ID para que el dry-run cuente los movimientos correctamente.
+      existentesMap.set(nombre, `DRY:${nombre}`);
     }
   }
   return existentesMap;
@@ -647,6 +690,8 @@ async function upsertCategorias(filas: Fila[], dryRun: boolean) {
         select: { id: true, nombre: true },
       });
       existentesMap.set(creada.nombre, creada.id);
+    } else {
+      existentesMap.set(nombre, `DRY:${nombre}`);
     }
   }
   return existentesMap;
@@ -677,6 +722,8 @@ async function upsertBeneficiarios(filas: Fila[], dryRun: boolean) {
         select: { id: true, nombre: true },
       });
       existentesMap.set(creado.nombre, creado.id);
+    } else {
+      existentesMap.set(nombre, `DRY:${nombre}`);
     }
   }
   return existentesMap;

@@ -37,7 +37,7 @@ const OBRAS_CONOCIDAS = [
   { nombre: 'Mon Petit', tipo: TipoObra.OBRA },
   { nombre: 'Rialto', tipo: TipoObra.OBRA },
   { nombre: 'Droma', tipo: TipoObra.OBRA },
-  { nombre: 'Bowuer', tipo: TipoObra.OBRA },
+  { nombre: 'Bower', tipo: TipoObra.OBRA },
   { nombre: 'Galpones Brasil', tipo: TipoObra.OBRA },
   { nombre: 'Tierra Alta', tipo: TipoObra.OBRA },
   { nombre: 'Fonte', tipo: TipoObra.OBRA },
