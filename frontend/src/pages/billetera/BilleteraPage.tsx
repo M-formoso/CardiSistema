@@ -154,6 +154,8 @@ export function BilleteraPage() {
     qc.invalidateQueries({ queryKey: ['movimientos'] });
     qc.invalidateQueries({ queryKey: ['cajas', 'saldos'] });
     qc.invalidateQueries({ queryKey: ['cheques'] });
+    qc.invalidateQueries({ queryKey: ['certificaciones'] });
+    qc.invalidateQueries({ queryKey: ['liquidaciones'] });
   };
 
   // ---------- Atajos ----------

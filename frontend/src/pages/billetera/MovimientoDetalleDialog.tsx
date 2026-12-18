@@ -88,6 +88,8 @@ export function MovimientoDetalleDialog({
       qc.invalidateQueries({ queryKey: ['cajas', 'saldos'] });
       qc.invalidateQueries({ queryKey: ['movimiento', movimientoId] });
       qc.invalidateQueries({ queryKey: ['papelera-movimientos'] });
+      qc.invalidateQueries({ queryKey: ['certificaciones'] });
+      qc.invalidateQueries({ queryKey: ['liquidaciones'] });
       onChanged();
       handleClose();
     },

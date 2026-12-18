@@ -33,6 +33,8 @@ export function PapeleraPage() {
       qc.invalidateQueries({ queryKey: ['papelera-movimientos'] });
       qc.invalidateQueries({ queryKey: ['movimientos'] });
       qc.invalidateQueries({ queryKey: ['saldos'] });
+      qc.invalidateQueries({ queryKey: ['certificaciones'] });
+      qc.invalidateQueries({ queryKey: ['liquidaciones'] });
     },
     onError: (e) =>
       toast.error(

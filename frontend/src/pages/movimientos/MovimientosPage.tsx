@@ -46,6 +46,8 @@ export function MovimientosPage() {
       toast.success('Movimiento anulado (reversa generada)');
       qc.invalidateQueries({ queryKey: ['movimientos'] });
       qc.invalidateQueries({ queryKey: ['cajas', 'saldos'] });
+      qc.invalidateQueries({ queryKey: ['certificaciones'] });
+      qc.invalidateQueries({ queryKey: ['liquidaciones'] });
     },
     onError: (e) => {
       toast.error(
@@ -58,6 +60,8 @@ export function MovimientosPage() {
   const refrescar = () => {
     qc.invalidateQueries({ queryKey: ['movimientos'] });
     qc.invalidateQueries({ queryKey: ['cajas', 'saldos'] });
+    qc.invalidateQueries({ queryKey: ['certificaciones'] });
+    qc.invalidateQueries({ queryKey: ['liquidaciones'] });
   };
 
   return (

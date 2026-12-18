@@ -31,6 +31,14 @@ import type {
  * - Negativo: resta.
  * - Cero: informativo (NOTA_SALDO), no se cuenta.
  */
+/** Pago cuyo egreso sigue vigente en Billetera (no anulado ni en papelera). */
+const PAGO_VIGENTE: Prisma.LiquidacionPagoWhereInput = {
+  OR: [
+    { movimientoId: null },
+    { movimiento: { deletedAt: null, estado: EstadoMovimiento.CONFIRMADO } },
+  ],
+};
+
 const SIGNO_POR_TIPO: Record<TipoConceptoLiquidacion, 1 | -1 | 0> = {
   JORNAL: 1,
   JORNAL_ESPECIAL: 1,
@@ -93,6 +101,14 @@ export class LiquidacionesService {
     if (filtros.desde || filtros.hasta) {
       where.semanaInicio = { gte: filtros.desde, lte: filtros.hasta };
     }
+    // Una certificación cuyos pagos están todos en la papelera de Billetera
+    // se va con ellos: no se lista (vuelve si se restaura el movimiento).
+    where.NOT = {
+      AND: [
+        { pagos: { some: {} } },
+        { pagos: { every: { movimiento: { deletedAt: { not: null } } } } },
+      ],
+    };
     return this.prisma.liquidacionSemanal.findMany({
       where,
       // C7 (acta 2026-12-10): la última creada arriba. Dentro de la misma
@@ -771,8 +787,10 @@ export class LiquidacionesService {
         if (signo === -1) totalDescuentos = totalDescuentos.plus(new Prisma.Decimal(c.monto).abs());
       }
     }
+    // Solo cuentan los pagos cuyo movimiento sigue vigente: si el egreso se
+    // mandó a la papelera o se anuló en Billetera, ese pago deja de contar.
     const pagos = await tx.liquidacionPago.findMany({
-      where: { liquidacionId },
+      where: { liquidacionId, ...PAGO_VIGENTE },
       select: { monto: true },
     });
     const totalPagado = pagos.reduce(
@@ -815,5 +833,36 @@ export class LiquidacionesService {
         updatedById: userId,
       },
     });
+
+    // Si dejó de estar saldada (ej. se borró el pago en Billetera), los items
+    // vuelven a figurar como no pagados.
+    if (liqPrev.estado === EstadoLiquidacion.PAGADA && nuevoEstado !== EstadoLiquidacion.PAGADA) {
+      await tx.liquidacionItem.updateMany({
+        where: { liquidacionId },
+        data: { pagado: false, fechaPago: null },
+      });
+    }
+  }
+
+  /**
+   * Billetera avisa que estos movimientos se mandaron a la papelera, se
+   * restauraron o se anularon: recalcula lo pagado de las certificaciones /
+   * liquidaciones que pagaban.
+   */
+  async sincronizarPagos(
+    tx: Prisma.TransactionClient,
+    movimientoIds: string[],
+    userId: string,
+  ): Promise<string[]> {
+    if (movimientoIds.length === 0) return [];
+    const pagos = await tx.liquidacionPago.findMany({
+      where: { movimientoId: { in: movimientoIds } },
+      select: { liquidacionId: true },
+    });
+    const liquidacionIds = [...new Set(pagos.map((p) => p.liquidacionId))];
+    for (const id of liquidacionIds) {
+      await this.recalcularTotales(tx, id, userId);
+    }
+    return liquidacionIds;
   }
 }

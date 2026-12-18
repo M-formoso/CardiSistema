@@ -26,6 +26,7 @@ import { arsAUsd, formatearFechaContable, formatearMonto, hoyContableDate, repar
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CotizacionesService } from '../cotizaciones/cotizaciones.service';
+import { LiquidacionesService } from '../liquidaciones/liquidaciones.service';
 import type {
   AnularMovimientoDto,
   CambioMonedaDto,
@@ -53,6 +54,7 @@ export class MovimientosService {
     private readonly prisma: PrismaService,
     private readonly cotizaciones: CotizacionesService,
     private readonly audit: AuditoriaService,
+    private readonly liquidaciones: LiquidacionesService,
   ) {}
 
   // ================= LISTADOS =================
@@ -702,6 +704,8 @@ export class MovimientosService {
           updatedById: userId,
         },
       });
+      // Si pagaba una certificación, ese pago deja de contar.
+      await this.liquidaciones.sincronizarPagos(tx, [original.id], userId);
       return { original: actualizadoAnulado, reversa };
     });
 
@@ -739,13 +743,17 @@ export class MovimientosService {
       ids.push(original.movimientoOriginalId);
     }
 
-    await this.prisma.movimiento.updateMany({
-      where: { id: { in: ids } },
-      data: {
-        deletedAt: new Date(),
-        deletedById: userId,
-        deletedReason: motivo ?? null,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.movimiento.updateMany({
+        where: { id: { in: ids } },
+        data: {
+          deletedAt: new Date(),
+          deletedById: userId,
+          deletedReason: motivo ?? null,
+        },
+      });
+      // Si era el pago de una certificación, la certificación lo sigue.
+      await this.liquidaciones.sincronizarPagos(tx, ids, userId);
     });
 
     void this.audit.registrar({
@@ -815,16 +823,21 @@ export class MovimientosService {
     if (!mov.deletedAt) {
       throw new BadRequestException('El movimiento no está en la papelera');
     }
-    const actualizado = await this.prisma.movimiento.update({
-      where: { id },
-      data: {
-        deletedAt: null,
-        deletedById: null,
-        deletedReason: null,
-        anulacionSolicitadaAt: null,
-        anulacionSolicitadaPorId: null,
-        anulacionSolicitadaMotivo: null,
-      },
+    const actualizado = await this.prisma.$transaction(async (tx) => {
+      const restaurado = await tx.movimiento.update({
+        where: { id },
+        data: {
+          deletedAt: null,
+          deletedById: null,
+          deletedReason: null,
+          anulacionSolicitadaAt: null,
+          anulacionSolicitadaPorId: null,
+          anulacionSolicitadaMotivo: null,
+        },
+      });
+      // Si pagaba una certificación, vuelve a contar como pagada.
+      await this.liquidaciones.sincronizarPagos(tx, [id], userId);
+      return restaurado;
     });
     void this.audit.registrar({
       usuarioId: userId,
