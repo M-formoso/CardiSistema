@@ -24,7 +24,7 @@ import {
 } from '@/services/movimientosService';
 import { cajasService } from '@/services/cajasService';
 import { obrasService } from '@/services/obrasService';
-import { beneficiariosService } from '@/services/beneficiariosService';
+import { beneficiariosService, type Beneficiario } from '@/services/beneficiariosService';
 import { categoriasService, type Categoria } from '@/services/categoriasService';
 import { chequesService } from '@/services/chequesService';
 import { vehiculosService } from '@/services/vehiculosService';
@@ -145,6 +145,7 @@ export function NuevoEgresoDialog({
   //  - OTRO: cualquier otra persona de mano de obra.
   const [subtipoManoObra, setSubtipoManoObra] =
     useState<'EMPLEADO' | 'SUBCONTRATISTA' | 'OTRO' | ''>('');
+  const [nuevoSubOpen, setNuevoSubOpen] = useState(false);
   // Reunión Dani 26/11: el egreso General no debe pedir imputación por obra.
   // Si el usuario quiere ver/modificar el reparto que se generará, toca
   // "Ver detalle de imputación".
@@ -440,6 +441,7 @@ export function NuevoEgresoDialog({
     setChequeId('');
     setTipoConceptoAdelanto('');
     setSubtipoManoObra('');
+    setNuevoSubOpen(false);
   }
 
   // Si cambia la caja, limpiar el cheque elegido. Si la caja nueva es de
@@ -767,6 +769,7 @@ export function NuevoEgresoDialog({
                       type="button"
                       onClick={() => {
                         setSubtipoManoObra(opt.v);
+                        setNuevoSubOpen(false);
                         setBeneficiarioId('');
                         setTipoConceptoAdelanto('');
                       }}
@@ -784,13 +787,41 @@ export function NuevoEgresoDialog({
 
               {subtipoManoObra && (
                 <div className="space-y-2">
-                  <Label>
-                    {subtipoManoObra === 'EMPLEADO'
-                      ? 'Empleado *'
-                      : subtipoManoObra === 'SUBCONTRATISTA'
-                        ? 'Subcontratista *'
-                        : 'Persona *'}
-                  </Label>
+                  <div className="flex items-center justify-between">
+                    <Label>
+                      {subtipoManoObra === 'EMPLEADO'
+                        ? 'Empleado *'
+                        : subtipoManoObra === 'SUBCONTRATISTA'
+                          ? 'Subcontratista *'
+                          : 'Persona *'}
+                    </Label>
+                    {subtipoManoObra === 'SUBCONTRATISTA' && !nuevoSubOpen && (
+                      <button
+                        type="button"
+                        onClick={() => setNuevoSubOpen(true)}
+                        className="text-xs text-primary hover:underline"
+                      >
+                        + Nuevo subcontratista
+                      </button>
+                    )}
+                  </div>
+                  {subtipoManoObra === 'SUBCONTRATISTA' && nuevoSubOpen && (
+                    <NuevoSubcontratistaInline
+                      benes={benes}
+                      onCancelar={() => setNuevoSubOpen(false)}
+                      onCreado={(id) => {
+                        setBeneficiarioId(id);
+                        setNuevoSubOpen(false);
+                      }}
+                      onUsarExistente={(id) => {
+                        // Ya existe con otro tipo (ej. cargado en Proveedores):
+                        // se elige desde "Otro" para no duplicarlo.
+                        setSubtipoManoObra('OTRO');
+                        setBeneficiarioId(id);
+                        setNuevoSubOpen(false);
+                      }}
+                    />
+                  )}
                   <Combobox
                     options={benesOpts}
                     value={beneficiarioId}
@@ -805,7 +836,7 @@ export function NuevoEgresoDialog({
                     searchPlaceholder="Buscar por nombre…"
                     emptyText={
                       subtipoManoObra === 'SUBCONTRATISTA'
-                        ? 'No hay subcontratistas cargados. Cargalos en Configuración → Beneficiarios.'
+                        ? 'No está como subcontratista. Usá + Nuevo subcontratista.'
                         : subtipoManoObra === 'EMPLEADO'
                           ? 'No hay empleados activos.'
                           : 'No hay personas cargadas.'
@@ -1421,5 +1452,119 @@ function NuevaCategoriaGastoDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const TIPO_BENEFICIARIO_LABEL: Record<string, string> = {
+  PROVEEDOR: 'proveedor',
+  PROFESIONAL: 'profesional',
+  EMPLEADO: 'empleado',
+  OTRO: 'otro',
+};
+
+/**
+ * Alta rápida de un subcontratista desde el egreso de mano de obra. Antes de
+ * crear, avisa si ya hay alguien con un nombre parecido cargado con otro tipo
+ * (ej. en Proveedores) para no duplicarlo.
+ */
+function NuevoSubcontratistaInline({
+  benes,
+  onCreado,
+  onUsarExistente,
+  onCancelar,
+}: {
+  benes: Beneficiario[];
+  onCreado: (id: string) => void;
+  onUsarExistente: (id: string) => void;
+  onCancelar: () => void;
+}) {
+  const qc = useQueryClient();
+  const [nombre, setNombre] = useState('');
+  const [cuit, setCuit] = useState('');
+  const norm = (x: string) =>
+    x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const buscado = norm(nombre);
+  const parecidos =
+    buscado.length >= 3
+      ? benes
+          .filter((b) => b.tipo !== 'EMPRESA_PAGADORA' && norm(b.nombre).includes(buscado))
+          .slice(0, 3)
+      : [];
+  const yaEsSub = parecidos.find((b) => b.tipo === 'CONTRATISTA' && norm(b.nombre) === buscado);
+
+  const crear = useMutation({
+    mutationFn: () =>
+      beneficiariosService.create({
+        tipo: 'CONTRATISTA',
+        nombre: nombre.trim(),
+        cuitCuil: cuit.trim() || undefined,
+      }),
+    onSuccess: (b) => {
+      qc.invalidateQueries({ queryKey: ['beneficiarios'] });
+      toast.success(`Subcontratista "${b.nombre}" creado`);
+      onCreado(b.id);
+    },
+    onError: (e: unknown) => {
+      const msg =
+        (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        'No se pudo crear el subcontratista';
+      toast.error(msg);
+    },
+  });
+
+  return (
+    <div className="rounded-md border border-border bg-background p-3 space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px] gap-2">
+        <Input
+          autoFocus
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          placeholder="Nombre del subcontratista"
+          aria-label="Nombre del subcontratista"
+        />
+        <Input
+          value={cuit}
+          onChange={(e) => setCuit(e.target.value)}
+          placeholder="CUIT (opcional)"
+          aria-label="CUIT del subcontratista"
+        />
+      </div>
+      {parecidos.length > 0 && (
+        <div className="space-y-1 text-xs">
+          <p className="text-muted">Ya hay cargados con ese nombre:</p>
+          {parecidos.map((b) => (
+            <div key={b.id} className="flex items-center justify-between gap-2">
+              <span>
+                {b.nombre}{' '}
+                <span className="text-muted">
+                  ({b.tipo === 'CONTRATISTA' ? 'subcontratista' : (TIPO_BENEFICIARIO_LABEL[b.tipo] ?? b.tipo)})
+                </span>
+              </span>
+              <button
+                type="button"
+                className="text-primary hover:underline shrink-0"
+                onClick={() => (b.tipo === 'CONTRATISTA' ? onCreado(b.id) : onUsarExistente(b.id))}
+              >
+                Usar este
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancelar}>
+          Cancelar
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={nombre.trim().length < 2 || !!yaEsSub || crear.isPending}
+          onClick={() => crear.mutate()}
+        >
+          {crear.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
+          Crear subcontratista
+        </Button>
+      </div>
+    </div>
   );
 }
