@@ -90,6 +90,8 @@ export type FiltrosMovimientos = {
   desde?: string;
   hasta?: string;
   q?: string;
+  /** Solo estos movimientos (para "Imprimir seleccionados"). */
+  ids?: string[];
   page?: number;
   pageSize?: number;
 };
@@ -233,6 +235,7 @@ export const movimientosService = {
     if (filtros.desde) params.desde = filtros.desde;
     if (filtros.hasta) params.hasta = filtros.hasta;
     if (filtros.q) params.q = filtros.q;
+    if (filtros.ids?.length) params.ids = filtros.ids.join(',');
     const { data } = await apiClient.get('/movimientos/pdf', {
       params,
       responseType: 'blob',

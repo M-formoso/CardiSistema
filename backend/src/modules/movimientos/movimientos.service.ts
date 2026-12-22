@@ -90,6 +90,7 @@ export class MovimientosService {
     if (filtros.q) {
       where.descripcion = { contains: filtros.q, mode: 'insensitive' };
     }
+    if (filtros.ids?.length) where.id = { in: filtros.ids };
     const [total, data] = await this.prisma.$transaction([
       this.prisma.movimiento.count({ where }),
       this.prisma.movimiento.findMany({
@@ -977,6 +978,11 @@ export class MovimientosService {
     if (filtros.hasta)
       filtrosLegibles.push(['Hasta', formatearFechaContable(filtros.hasta)]);
     if (filtros.q) filtrosLegibles.push(['Texto', filtros.q]);
+    if (filtros.ids?.length)
+      filtrosLegibles.push([
+        'Selección',
+        `${resultado.data.length} movimiento${resultado.data.length === 1 ? '' : 's'} elegido${resultado.data.length === 1 ? '' : 's'} a mano`,
+      ]);
     if (filtrosLegibles.length === 0)
       filtrosLegibles.push(['Período', 'Todos los movimientos sin filtrar']);
 

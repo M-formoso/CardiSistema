@@ -1,9 +1,11 @@
-import { ArrowDownRight, ArrowUpRight, Check, CheckCheck, X } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { ArrowDownRight, ArrowUpRight, Check, CheckCheck, Loader2, Printer, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatearMonto } from '@/lib/formatters';
 import { formatearCompacto } from '@/pages/reportes/analitica/agregaciones';
 import { FitText } from '@/components/ui/fit-text';
-import type { Movimiento } from '@/services/movimientosService';
+import { movimientosService, type Movimiento } from '@/services/movimientosService';
 import type { Seleccion } from './useSeleccion';
 
 /**
@@ -86,6 +88,22 @@ export function BarraSeleccion({
   const netoUsd = ingUsd - egrUsd;
   const faltanEnPagina = visibles.filter((m) => !seleccion.tiene(m.id));
   const n = movs.length;
+  const [imprimiendo, setImprimiendo] = useState(false);
+
+  // PDF solo con lo seleccionado (el "Imprimir" de arriba imprime todo lo filtrado).
+  const imprimirSeleccionados = async () => {
+    setImprimiendo(true);
+    try {
+      const blob = await movimientosService.pdfBlob({ ids: movs.map((m) => m.id) });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      toast.error('No se pudo generar el PDF');
+    } finally {
+      setImprimiendo(false);
+    }
+  };
 
   return (
     <div
@@ -108,6 +126,20 @@ export function BarraSeleccion({
             seleccionado{n === 1 ? '' : 's'}
           </span>
           <div className="ml-auto md:ml-3 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={imprimirSeleccionados}
+              disabled={imprimiendo}
+              className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+              title="PDF solo con los movimientos seleccionados"
+            >
+              {imprimiendo ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Printer className="h-3.5 w-3.5" />
+              )}
+              <span className="whitespace-nowrap">Imprimir</span>
+            </button>
             {faltanEnPagina.length > 0 && (
               <button
                 type="button"

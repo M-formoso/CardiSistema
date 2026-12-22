@@ -153,6 +153,13 @@ export const FiltrosMovimientoSchema = z.object({
   desde: z.coerce.date().optional(),
   hasta: z.coerce.date().optional(),
   q: z.string().optional(),
+  /** Solo estos movimientos (ids separados por coma). Lo usa "Imprimir seleccionados". */
+  ids: z
+    .preprocess(
+      (v) => (typeof v === 'string' ? v.split(',').filter(Boolean) : v),
+      z.array(z.string().uuid()).max(500),
+    )
+    .optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().positive().max(200).default(50),
 });
