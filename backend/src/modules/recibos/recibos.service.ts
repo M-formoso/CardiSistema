@@ -21,6 +21,9 @@ import { formatearFechaContable, formatearMonto } from '@cardi/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /** Mismo mapa que el service de liquidaciones; duplicado para no acoplar. */
+/** Versión del diseño del recibo individual (v2: sin logo). */
+const RECIBO_PDF_VERSION = 'v2';
+
 const SIGNO: Record<TipoConceptoLiquidacion, 1 | -1 | 0> = {
   JORNAL: 1, JORNAL_ESPECIAL: 1, HORAS_EXTRA: 1, VIATICO: 1, BONO: 1, BOLETO: 1, VACACIONES: 1,
   CERTIFICACION: 1, SUELDO: 1, PRESTAMO_ENTREGADO: 1,
@@ -86,7 +89,8 @@ export class RecibosService {
     const uploadsDir = this.config.get<string>('UPLOADS_DIR') ?? './uploads';
     const dir = path.resolve(uploadsDir, 'recibos');
     fs.mkdirSync(dir, { recursive: true });
-    const filename = `${recibo.id}.pdf`;
+    // El sufijo es la versión del diseño: si cambia, los PDF en caché se regeneran.
+    const filename = `${recibo.id}-${RECIBO_PDF_VERSION}.pdf`;
     const absolutePath = path.join(dir, filename);
 
     if (fs.existsSync(absolutePath)) {
@@ -561,18 +565,13 @@ export class RecibosService {
         const stream = fs.createWriteStream(outPath);
         doc.pipe(stream);
 
-        // --- Encabezado ---
-        const logoPath = this.resolverLogoPath();
-        if (logoPath && fs.existsSync(logoPath)) {
-          doc.image(logoPath, 50, 45, { width: 80 });
-        }
-
-        doc.fontSize(20).fillColor('#4390B6').text('Cardi', 150, 55);
+        // --- Encabezado (sin logo, a pedido de Cardi) ---
+        doc.fontSize(20).fillColor('#4390B6').text('Cardi', 50, 55);
         if (empresa?.razonSocial && empresa.razonSocial !== 'Cardi') {
-          doc.fontSize(10).fillColor('#666').text(empresa.razonSocial, 150, 80);
+          doc.fontSize(10).fillColor('#666').text(empresa.razonSocial, 50, 80);
         }
         if (empresa?.cuit) {
-          doc.fontSize(9).text(`CUIT: ${empresa.cuit}`, 150, 95);
+          doc.fontSize(9).text(`CUIT: ${empresa.cuit}`, 50, 95);
         }
 
         // Número + fecha arriba derecha
