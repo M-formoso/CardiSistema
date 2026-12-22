@@ -99,10 +99,22 @@ export function BilleteraPage() {
   const limpiarSeleccion = seleccion.limpiar;
 
   // ---------- Data ----------
-  const { data: cajas = [] } = useQuery({
+  const { data: cajas = [], isFetched: cajasCargadas } = useQuery({
     queryKey: ['cajas', 'activas'],
     queryFn: () => cajasService.list(true),
   });
+  // Pedido de Cardi (22/12): la Billetera abre siempre en la caja de efectivo
+  // en pesos. Se aplica una sola vez al entrar; después el usuario elige
+  // otra caja o "Todas" libremente.
+  const [cajaInicialAplicada, setCajaInicialAplicada] = useState(false);
+  useEffect(() => {
+    if (cajaInicialAplicada || !cajasCargadas) return;
+    const efectivo =
+      cajas.find((c) => c.nombre.trim().toLowerCase() === 'caja efectivo') ??
+      cajas.find((c) => c.tipo === 'EFECTIVO' && c.moneda === 'ARS');
+    if (efectivo) setCajaId(efectivo.id);
+    setCajaInicialAplicada(true);
+  }, [cajas, cajasCargadas, cajaInicialAplicada]);
   const { data: saldos = [] } = useQuery({
     queryKey: ['cajas', 'saldos'],
     queryFn: cajasService.saldos,
@@ -121,7 +133,7 @@ export function BilleteraPage() {
     queryKey: ['beneficiarios', { activo: true }],
     queryFn: () => beneficiariosService.list({ activo: true }),
   });
-  const { data: listado, isLoading: loadingMovs } = useQuery({
+  const { data: listado, isPending: loadingMovs } = useQuery({
     queryKey: [
       'movimientos',
       { cajaId, tipo, obraId, categoriaId, beneficiarioId, desde, hasta, q, page, pageSize },
@@ -139,6 +151,8 @@ export function BilleteraPage() {
         page,
         pageSize,
       }),
+    // Espera a saber la caja por defecto, así no trae primero "todas".
+    enabled: cajaInicialAplicada,
   });
 
   // Reset a página 1 al cambiar cualquier filtro
