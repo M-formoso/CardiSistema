@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2, Pencil, Printer, XCircle, FileText, AlertCircle } from 'lucide-react';
 import { apiClient } from '@/lib/apiClient';
+import { abrirReciboEgreso } from '@/lib/reciboEgreso';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -281,6 +282,16 @@ export function MovimientoDetalleDialog({
             >
               <Printer className="h-4 w-4 mr-1" />
               Imprimir
+            </Button>
+          )}
+          {mov && !modoAnular && mov.tipo === 'EGRESO' && mov.estado === 'CONFIRMADO' && (
+            <Button
+              variant="outline"
+              onClick={() => abrirReciboEgreso(mov.id)}
+              title="Descargar el recibo del pago, con firma y sin equivalentes en dólares"
+            >
+              <FileText className="h-4 w-4 mr-1" />
+              Recibo
             </Button>
           )}
           {mov?.estado === 'CONFIRMADO' && !modoAnular && (

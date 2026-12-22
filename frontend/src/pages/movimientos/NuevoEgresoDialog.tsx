@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { ofrecerReciboEgreso } from '@/lib/reciboEgreso';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -398,10 +399,17 @@ export function NuevoEgresoDialog({
             : undefined,
       });
     },
-    onSuccess: () => {
-      toast.success('Egreso registrado');
+    onSuccess: (mov) => {
+      // Sin toast: el modal del recibo ya avisa que se registró.
+      const nombreBene = benes.find((b) => b.id === mov.beneficiarioId)?.nombre;
       resetForm();
       onCreated();
+      ofrecerReciboEgreso({
+        id: mov.id,
+        monto: mov.monto,
+        moneda: mov.moneda,
+        beneficiario: mov.beneficiario?.nombre ?? nombreBene ?? null,
+      });
     },
     onError: (err) => {
       toast.error(

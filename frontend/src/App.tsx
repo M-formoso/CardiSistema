@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import { router } from './router';
 import { InstallPrompt } from '@/components/pwa/InstallPrompt';
 import { UpdatePrompt } from '@/components/pwa/UpdatePrompt';
+import { ReciboEgresoPrompt } from '@/components/recibos/ReciboEgresoPrompt';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,6 +23,7 @@ export function App() {
       <Toaster richColors position="top-right" closeButton />
       <InstallPrompt />
       <UpdatePrompt />
+      <ReciboEgresoPrompt />
     </QueryClientProvider>
   );
 }

@@ -9,7 +9,9 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import * as fs from 'node:fs';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequirePermission } from '../../common/decorators/require-permission.decorator';
+import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { RecibosService } from './recibos.service';
 
 @Controller('recibos')
@@ -45,6 +47,23 @@ export class RecibosController {
     res.setHeader('Content-Disposition', `inline; filename="recibo-${id}.pdf"`);
     const stream = fs.createReadStream(absolutePath);
     stream.pipe(res);
+  }
+
+  /**
+   * Recibo en PDF de un egreso (formato recibo, sin equivalentes en USD).
+   */
+  @Get('movimiento/:id/pdf')
+  @Header('Content-Type', 'application/pdf')
+  @RequirePermission('movimientos', 'ver')
+  async pdfMovimiento(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+  ) {
+    const { absolutePath } = await this.recibos.ensurePdfDeMovimiento(id, user.id);
+    if (!fs.existsSync(absolutePath)) throw new NotFoundException('No se pudo generar el PDF');
+    res.setHeader('Content-Disposition', `inline; filename="recibo-${id.slice(0, 8)}.pdf"`);
+    fs.createReadStream(absolutePath).pipe(res);
   }
 
   /**

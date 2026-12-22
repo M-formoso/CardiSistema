@@ -8,7 +8,15 @@ import { ConfigService } from '@nestjs/config';
 import PDFDocument from 'pdfkit';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Moneda, Recibo, TipoConceptoLiquidacion } from '@prisma/client';
+import {
+  EstadoMovimiento,
+  MedioPago,
+  Moneda,
+  Recibo,
+  TipoConceptoLiquidacion,
+  TipoMovimiento,
+  TipoObra,
+} from '@prisma/client';
 import { formatearFechaContable, formatearMonto } from '@cardi/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -94,6 +102,89 @@ export class RecibosService {
     });
 
     return { absolutePath, relativePath: `recibos/${filename}` };
+  }
+
+  /**
+   * Recibo de un egreso cargado a mano (pedido de Cardi 22/12): mismo formato
+   * que los recibos de siempre, sin equivalentes en dólares. La primera vez
+   * crea el Recibo (número correlativo) y lo vincula al movimiento; después lo
+   * reusa. Si el egreso se editó, actualiza el recibo y rehace el PDF.
+   */
+  async ensurePdfDeMovimiento(
+    movimientoId: string,
+    userId: string,
+  ): Promise<{ absolutePath: string; relativePath: string }> {
+    const mov = await this.prisma.movimiento.findFirst({
+      where: { id: movimientoId, deletedAt: null },
+      include: {
+        categoria: { select: { nombre: true } },
+        imputaciones: { include: { obra: { select: { nombre: true, tipo: true } } } },
+        recibo: true,
+      },
+    });
+    if (!mov) throw new NotFoundException('Movimiento no encontrado');
+    if (mov.tipo !== TipoMovimiento.EGRESO) {
+      throw new BadRequestException('Solo los egresos tienen recibo');
+    }
+    if (mov.estado !== EstadoMovimiento.CONFIRMADO) {
+      throw new BadRequestException('El egreso está anulado: no se puede emitir el recibo');
+    }
+
+    const datos = {
+      fecha: mov.fecha,
+      beneficiarioId: mov.beneficiarioId,
+      monto: mov.monto,
+      moneda: mov.moneda,
+      concepto: this.conceptoDeEgreso(mov),
+    };
+
+    let reciboId = mov.reciboId;
+    if (!mov.recibo) {
+      reciboId = await this.prisma.$transaction(async (tx) => {
+        const r = await tx.recibo.create({ data: { ...datos, generadoPorId: userId } });
+        await tx.movimiento.update({ where: { id: mov.id }, data: { reciboId: r.id } });
+        return r.id;
+      });
+    } else {
+      const r = mov.recibo;
+      const cambio =
+        r.fecha.getTime() !== datos.fecha.getTime() ||
+        r.beneficiarioId !== datos.beneficiarioId ||
+        !r.monto.equals(datos.monto) ||
+        r.moneda !== datos.moneda ||
+        r.concepto !== datos.concepto;
+      if (cambio) {
+        await this.prisma.recibo.update({ where: { id: r.id }, data: datos });
+        if (r.pdfPath) {
+          const uploadsDir = this.config.get<string>('UPLOADS_DIR') ?? './uploads';
+          fs.rmSync(path.resolve(uploadsDir, r.pdfPath), { force: true });
+        }
+      }
+    }
+    return this.ensurePdf(reciboId as string);
+  }
+
+  private conceptoDeEgreso(mov: {
+    descripcion: string | null;
+    medioPago: MedioPago;
+    categoria: { nombre: string } | null;
+    imputaciones: Array<{ obra: { nombre: string; tipo: TipoObra } }>;
+  }): string {
+    const MEDIO: Record<MedioPago, string> = {
+      EFECTIVO: 'Efectivo',
+      TRANSFERENCIA: 'Transferencia',
+      CHEQUE_PROPIO: 'Cheque propio',
+      CHEQUE_TERCERO: 'Cheque de terceros',
+    };
+    const desc = mov.descripcion?.trim();
+    const cat = mov.categoria?.nombre;
+    const lineas = [desc && cat ? `${cat}: ${desc}` : desc || cat || 'Pago'];
+    const obras = mov.imputaciones
+      .filter((i) => i.obra.tipo !== TipoObra.GENERAL)
+      .map((i) => i.obra.nombre);
+    if (obras.length) lineas.push(`Obra: ${obras.join(', ')}`);
+    lineas.push(`Medio de pago: ${MEDIO[mov.medioPago]}`);
+    return lineas.join('\n');
   }
 
   /**
