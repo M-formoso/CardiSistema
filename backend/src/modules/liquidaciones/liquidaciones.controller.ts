@@ -20,6 +20,7 @@ import {
   CreateLiquidacionDto,
   FiltrosLiquidacionDto,
   PagarLiquidacionDto,
+  UpdateLiquidacionDto,
   UpsertItemDto,
 } from './dto/liquidaciones.dto';
 
@@ -53,6 +54,16 @@ export class LiquidacionesController {
   @RequirePermission('liquidaciones', 'crear')
   create(@Body() dto: CreateLiquidacionDto, @CurrentUser() user: AuthenticatedUser) {
     return this.liq.create(dto, user.id);
+  }
+
+  @Patch(':id')
+  @RequirePermission('liquidaciones', 'editar')
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateLiquidacionDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.liq.update(id, dto, user.id);
   }
 
   @Put(':id/items')

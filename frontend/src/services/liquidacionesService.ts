@@ -167,6 +167,10 @@ export const liquidacionesService = {
     obraId: string;
     observaciones?: string;
   }) => (await apiClient.post<LiquidacionResumen>('/liquidaciones', input)).data,
+  update: async (
+    id: string,
+    input: { semanaInicio: string; semanaFin: string; obraId: string; observaciones?: string | null },
+  ) => (await apiClient.patch<LiquidacionResumen>(`/liquidaciones/${id}`, input)).data,
   upsertItem: async (liquidacionId: string, input: UpsertItemInput) =>
     (await apiClient.put<LiquidacionItem>(`/liquidaciones/${liquidacionId}/items`, input)).data,
   eliminarItem: async (itemId: string) =>

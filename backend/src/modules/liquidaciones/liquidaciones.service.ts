@@ -22,6 +22,7 @@ import type {
   CreateLiquidacionDto,
   FiltrosLiquidacionDto,
   PagarLiquidacionDto,
+  UpdateLiquidacionDto,
   UpsertItemDto,
 } from './dto/liquidaciones.dto';
 
@@ -184,6 +185,71 @@ export class LiquidacionesService {
       observacion: `Semana ${creada.semanaInicio.toISOString().slice(0, 10)} → ${creada.semanaFin.toISOString().slice(0, 10)} · ${obra.nombre}`,
     });
     return creada;
+  }
+
+  /**
+   * Edita los datos generales: fechas de la semana, obra y observaciones.
+   * La obra solo se puede cambiar si todavía no hay pagos confirmados, porque
+   * los egresos ya generados quedaron imputados a la obra original.
+   */
+  async update(id: string, dto: UpdateLiquidacionDto, userId: string) {
+    const liq = await this.prisma.liquidacionSemanal.findUnique({
+      where: { id },
+      include: {
+        obra: { select: { nombre: true } },
+        pagos: { select: { movimiento: { select: { estado: true } } } },
+      },
+    });
+    if (!liq) throw new NotFoundException('Liquidación no encontrada');
+
+    const cambiaObra = dto.obraId !== liq.obraId;
+    let obraNombre = liq.obra.nombre;
+    if (cambiaObra) {
+      const tienePagos = liq.pagos.some(
+        (p) => !p.movimiento || p.movimiento.estado === EstadoMovimiento.CONFIRMADO,
+      );
+      if (tienePagos) {
+        throw new BadRequestException(
+          'No se puede cambiar la obra: la liquidación ya tiene pagos registrados. Anulá los pagos primero.',
+        );
+      }
+      const obra = await this.prisma.obra.findUnique({ where: { id: dto.obraId } });
+      if (!obra || !obra.activo) throw new BadRequestException('Obra inválida o inactiva');
+      obraNombre = obra.nombre;
+    }
+
+    const actualizada = await this.prisma.liquidacionSemanal.update({
+      where: { id },
+      data: {
+        semanaInicio: dto.semanaInicio,
+        semanaFin: dto.semanaFin,
+        obraId: dto.obraId,
+        ...(dto.observaciones !== undefined ? { observaciones: dto.observaciones } : {}),
+        updatedById: userId,
+      },
+    });
+
+    const f = (d: Date) => d.toISOString().slice(0, 10);
+    void this.audit.registrar({
+      usuarioId: userId,
+      accion: 'ACTUALIZAR',
+      entidad: 'LiquidacionSemanal',
+      entidadId: id,
+      antes: {
+        semanaInicio: f(liq.semanaInicio),
+        semanaFin: f(liq.semanaFin),
+        obra: liq.obra.nombre,
+        observaciones: liq.observaciones,
+      },
+      despues: {
+        semanaInicio: f(actualizada.semanaInicio),
+        semanaFin: f(actualizada.semanaFin),
+        obra: obraNombre,
+        observaciones: actualizada.observaciones,
+      },
+      observacion: 'Edición de datos generales',
+    });
+    return actualizada;
   }
 
   async upsertItem(liquidacionId: string, dto: UpsertItemDto, userId: string) {

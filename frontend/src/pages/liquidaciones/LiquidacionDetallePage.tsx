@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Loader2,
+  Pencil,
   Plus,
   Printer,
   Receipt,
@@ -34,6 +35,7 @@ import {
   ETIQUETA_CONCEPTO,
   type ConceptoInput,
   type EstadoLiquidacion,
+  type LiquidacionDetalle,
   type LiquidacionItem,
   type TipoConcepto,
   type UpsertItemInput,
@@ -68,6 +70,7 @@ export function LiquidacionDetallePage() {
   const [editItem, setEditItem] = useState<LiquidacionItem | null>(null);
   const [agregandoNuevo, setAgregandoNuevo] = useState(false);
   const [pagandoOpen, setPagandoOpen] = useState(false);
+  const [editandoDatos, setEditandoDatos] = useState(false);
 
   const { data: liq, isLoading } = useQuery({
     queryKey: ['liquidaciones', id],
@@ -153,6 +156,12 @@ export function LiquidacionDetallePage() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
+          {esEditable && (
+            <Button variant="outline" onClick={() => setEditandoDatos(true)}>
+              <Pencil className="h-4 w-4 mr-1" />
+              Editar
+            </Button>
+          )}
           {esEditable && (
             <Button variant="outline" onClick={() => setAgregandoNuevo(true)}>
               <Plus className="h-4 w-4 mr-1" />
@@ -257,6 +266,17 @@ export function LiquidacionDetallePage() {
         />
       )}
 
+      {editandoDatos && (
+        <EditarDatosDialog
+          liq={liq}
+          onClose={() => setEditandoDatos(false)}
+          onSaved={() => {
+            qc.invalidateQueries({ queryKey: ['liquidaciones'] });
+            setEditandoDatos(false);
+          }}
+        />
+      )}
+
       {pagandoOpen && (
         <PagarDialog
           liquidacionId={liq.id}
@@ -281,6 +301,125 @@ export function LiquidacionDetallePage() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Edita los datos generales de la liquidación: semana (desde/hasta), obra y
+ * observaciones. Cada recibo se sigue editando desde su tarjeta.
+ */
+function EditarDatosDialog({
+  liq,
+  onClose,
+  onSaved,
+}: {
+  liq: LiquidacionDetalle;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [inicio, setInicio] = useState(liq.semanaInicio.slice(0, 10));
+  const [fin, setFin] = useState(liq.semanaFin.slice(0, 10));
+  const [obraId, setObraId] = useState(liq.obraId);
+  const [observaciones, setObservaciones] = useState(liq.observaciones ?? '');
+  // Con pagos confirmados la obra queda fija: los egresos ya se imputaron a ella.
+  const tienePagos = liq.pagos.some((p) => !p.movimiento || p.movimiento.estado === 'CONFIRMADO');
+
+  const { data: obras = [] } = useQuery({
+    queryKey: ['obras', { activo: true }],
+    queryFn: () => obrasService.list({ activo: true }),
+  });
+  const opcionesObra = obras.some((o) => o.id === liq.obraId)
+    ? obras
+    : [{ id: liq.obraId, nombre: liq.obra?.nombre ?? 'Obra actual' }, ...obras];
+
+  const m = useMutation({
+    mutationFn: () =>
+      liquidacionesService.update(liq.id, {
+        semanaInicio: inicio,
+        semanaFin: fin,
+        obraId,
+        observaciones: observaciones.trim() || null,
+      }),
+    onSuccess: () => {
+      toast.success('Liquidación actualizada');
+      onSaved();
+    },
+    onError: (e) =>
+      toast.error(
+        (e as { response?: { data?: { message?: string } } }).response?.data?.message ??
+          'No se pudo guardar',
+      ),
+  });
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Editar liquidación</DialogTitle>
+          <DialogDescription>
+            Fechas de la semana, obra y observaciones. Los recibos de cada persona se editan
+            desde su tarjeta.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!inicio || !fin) return toast.error('Completá las dos fechas');
+            if (fin < inicio) return toast.error('La fecha "hasta" tiene que ser igual o posterior a "desde"');
+            m.mutate();
+          }}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label>Desde *</Label>
+              <Input type="date" value={inicio} onChange={(e) => setInicio(e.target.value)} required />
+            </div>
+            <div className="space-y-2">
+              <Label>Hasta *</Label>
+              <Input type="date" value={fin} onChange={(e) => setFin(e.target.value)} required />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Obra *</Label>
+            <Select
+              value={obraId}
+              onChange={(e) => setObraId(e.target.value)}
+              disabled={tienePagos}
+              required
+            >
+              {opcionesObra.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.nombre}
+                </option>
+              ))}
+            </Select>
+            {tienePagos && (
+              <p className="text-xs text-muted">
+                La obra no se puede cambiar porque ya hay pagos registrados.
+              </p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label>Observaciones</Label>
+            <Input
+              value={observaciones}
+              onChange={(e) => setObservaciones(e.target.value)}
+              maxLength={500}
+              placeholder="Opcional"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" type="button" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={m.isPending}>
+              {m.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Guardar'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

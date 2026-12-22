@@ -21,6 +21,20 @@ export const CreateLiquidacionSchema = z
   });
 export class CreateLiquidacionDto extends createZodDto(CreateLiquidacionSchema) {}
 
+/** Edición de los datos generales de la liquidación (fechas, obra, observaciones). */
+export const UpdateLiquidacionSchema = z
+  .object({
+    semanaInicio: z.coerce.date(),
+    semanaFin: z.coerce.date(),
+    obraId: z.string().uuid(),
+    observaciones: z.string().max(500).nullable().optional(),
+  })
+  .refine((v) => v.semanaFin >= v.semanaInicio, {
+    message: 'La fecha "hasta" tiene que ser igual o posterior a "desde"',
+    path: ['semanaFin'],
+  });
+export class UpdateLiquidacionDto extends createZodDto(UpdateLiquidacionSchema) {}
+
 export const ConceptoSchema = z.object({
   tipo: z.nativeEnum(TipoConceptoLiquidacion),
   descripcion: z.string().min(1).max(500),
