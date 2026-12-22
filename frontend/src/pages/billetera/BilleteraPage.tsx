@@ -297,18 +297,28 @@ export function BilleteraPage() {
               variant="outline"
               size="sm"
               className="h-8 text-xs"
+              title={
+                seleccion.activo
+                  ? 'PDF solo con los movimientos seleccionados'
+                  : 'PDF con todos los movimientos filtrados'
+              }
               onClick={async () => {
                 try {
-                  const blob = await movimientosService.pdfBlob({
-                    cajaId: cajaId || undefined,
-                    tipo: tipo || undefined,
-                    obraId: obraId || undefined,
-                    categoriaId: categoriaId || undefined,
-                    beneficiarioId: beneficiarioId || undefined,
-                    desde,
-                    hasta,
-                    q: q || undefined,
-                  });
+                  // Con algo seleccionado imprime solo eso; si no, todo lo filtrado.
+                  const blob = await movimientosService.pdfBlob(
+                    seleccion.activo
+                      ? { ids: [...seleccion.seleccionados.keys()] }
+                      : {
+                          cajaId: cajaId || undefined,
+                          tipo: tipo || undefined,
+                          obraId: obraId || undefined,
+                          categoriaId: categoriaId || undefined,
+                          beneficiarioId: beneficiarioId || undefined,
+                          desde,
+                          hasta,
+                          q: q || undefined,
+                        },
+                  );
                   const url = URL.createObjectURL(blob);
                   window.open(url, '_blank');
                   setTimeout(() => URL.revokeObjectURL(url), 30_000);
@@ -318,7 +328,9 @@ export function BilleteraPage() {
               }}
             >
               <Printer className="h-3.5 w-3.5 mr-1" />
-              Imprimir
+              {seleccion.activo
+                ? `Imprimir ${seleccion.seleccionados.size} seleccionado${seleccion.seleccionados.size === 1 ? '' : 's'}`
+                : 'Imprimir'}
             </Button>
             </div>
           </div>
