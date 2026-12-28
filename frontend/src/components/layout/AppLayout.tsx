@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { BottomNav } from './BottomNav';
+import { NotificacionesCampanita } from '@/components/NotificacionesCampanita';
 
 const LS_COLLAPSED_KEY = 'cardi:sidebar-collapsed';
 
@@ -38,9 +39,14 @@ export function AppLayout() {
             <Menu className="h-5 w-5" />
           </button>
           <img src="/logo.png" alt="Cardi" className="h-8 w-auto" />
+          <NotificacionesCampanita />
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="relative flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          {/* Campanita global en desktop — flotante arriba a la derecha */}
+          <div className="hidden md:block fixed top-3 right-4 z-30">
+            <NotificacionesCampanita className="bg-card border border-border shadow-sm" />
+          </div>
           <Outlet />
         </main>
 

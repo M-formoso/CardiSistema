@@ -52,12 +52,28 @@ export type CreateChequeInput = {
   obraIngresoId?: string;
 };
 
+export type ChequePorVencer = {
+  id: string;
+  tipo: TipoCheque;
+  numero: string;
+  banco?: string | null;
+  titular?: string | null;
+  librador?: string | null;
+  fechaPago: string;
+  estado: EstadoCheque;
+  monto: string;
+  moneda: 'ARS' | 'USD';
+};
+
 export const chequesService = {
   list: async (params: { tipo?: TipoCheque; estado?: EstadoCheque; q?: string } = {}) => {
     const { data } = await apiClient.get<Cheque[]>('/cheques', { params });
     return data;
   },
   get: async (id: string) => (await apiClient.get<Cheque>(`/cheques/${id}`)).data,
+  bancos: async () => (await apiClient.get<string[]>('/cheques/bancos')).data,
+  porVencer: async (dias = 7) =>
+    (await apiClient.get<ChequePorVencer[]>('/cheques/por-vencer', { params: { dias } })).data,
   create: async (input: CreateChequeInput) =>
     (await apiClient.post<Cheque>('/cheques', input)).data,
   cambiarEstado: async (id: string, estado: EstadoCheque, observacion?: string) =>

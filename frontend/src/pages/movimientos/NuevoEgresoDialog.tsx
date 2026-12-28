@@ -147,6 +147,7 @@ export function NuevoEgresoDialog({
   const [subtipoManoObra, setSubtipoManoObra] =
     useState<'EMPLEADO' | 'SUBCONTRATISTA' | 'OTRO' | ''>('');
   const [nuevoSubOpen, setNuevoSubOpen] = useState(false);
+  const [nuevoProvOpen, setNuevoProvOpen] = useState(false);
   // Reunión Dani 26/11: el egreso General no debe pedir imputación por obra.
   // Si el usuario quiere ver/modificar el reparto que se generará, toca
   // "Ver detalle de imputación".
@@ -435,6 +436,7 @@ export function NuevoEgresoDialog({
     setTipoConceptoAdelanto('');
     setSubtipoManoObra('');
     setNuevoSubOpen(false);
+    setNuevoProvOpen(false);
   }
 
   // Si cambia la caja, limpiar el cheque elegido. Si la caja nueva es de
@@ -700,14 +702,39 @@ export function NuevoEgresoDialog({
           )}
           {tipoEgreso === 'PROVEEDOR' && !esPagoProveedor && (
             <div className="space-y-2">
-              <Label>Proveedor *</Label>
+              <div className="flex items-center justify-between">
+                <Label>Proveedor *</Label>
+                {!nuevoProvOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setNuevoProvOpen(true)}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    + Nuevo proveedor
+                  </button>
+                )}
+              </div>
+              {nuevoProvOpen && (
+                <NuevoProveedorInline
+                  benes={benes}
+                  onCancelar={() => setNuevoProvOpen(false)}
+                  onCreado={(id) => {
+                    setBeneficiarioId(id);
+                    setNuevoProvOpen(false);
+                  }}
+                  onUsarExistente={(id) => {
+                    setBeneficiarioId(id);
+                    setNuevoProvOpen(false);
+                  }}
+                />
+              )}
               <Combobox
                 options={benesOpts}
                 value={beneficiarioId}
                 onChange={setBeneficiarioId}
                 placeholder="Elegí proveedor…"
                 searchPlaceholder="Buscar proveedor…"
-                emptyText="No hay proveedores. Creá uno desde Proveedores."
+                emptyText="No hay proveedores. Creá uno con + Nuevo proveedor."
               />
             </div>
           )}
@@ -1540,6 +1567,108 @@ function NuevoSubcontratistaInline({
         >
           {crear.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
           Crear subcontratista
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function NuevoProveedorInline({
+  benes,
+  onCreado,
+  onUsarExistente,
+  onCancelar,
+}: {
+  benes: Beneficiario[];
+  onCreado: (id: string) => void;
+  onUsarExistente: (id: string) => void;
+  onCancelar: () => void;
+}) {
+  const qc = useQueryClient();
+  const [nombre, setNombre] = useState('');
+  const [cuit, setCuit] = useState('');
+  const norm = (x: string) =>
+    x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const buscado = norm(nombre);
+  const parecidos =
+    buscado.length >= 3
+      ? benes
+          .filter((b) => b.tipo !== 'EMPRESA_PAGADORA' && norm(b.nombre).includes(buscado))
+          .slice(0, 3)
+      : [];
+  const yaEsProv = parecidos.find((b) => b.tipo === 'PROVEEDOR' && norm(b.nombre) === buscado);
+
+  const crear = useMutation({
+    mutationFn: () =>
+      beneficiariosService.create({
+        tipo: 'PROVEEDOR',
+        nombre: nombre.trim(),
+        cuitCuil: cuit.trim() || undefined,
+      }),
+    onSuccess: (b) => {
+      qc.invalidateQueries({ queryKey: ['beneficiarios'] });
+      toast.success(`Proveedor "${b.nombre}" creado`);
+      onCreado(b.id);
+    },
+    onError: (e: unknown) => {
+      const msg =
+        (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+        'No se pudo crear el proveedor';
+      toast.error(msg);
+    },
+  });
+
+  return (
+    <div className="rounded-md border border-border bg-background p-3 space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px] gap-2">
+        <Input
+          autoFocus
+          value={nombre}
+          onChange={(e) => setNombre(e.target.value)}
+          placeholder="Nombre del proveedor"
+          aria-label="Nombre del proveedor"
+        />
+        <Input
+          value={cuit}
+          onChange={(e) => setCuit(e.target.value)}
+          placeholder="CUIT (opcional)"
+          aria-label="CUIT del proveedor"
+        />
+      </div>
+      {parecidos.length > 0 && (
+        <div className="space-y-1 text-xs">
+          <p className="text-muted">Ya hay cargados con ese nombre:</p>
+          {parecidos.map((b) => (
+            <div key={b.id} className="flex items-center justify-between gap-2">
+              <span>
+                {b.nombre}{' '}
+                <span className="text-muted">
+                  ({TIPO_BENEFICIARIO_LABEL[b.tipo] ?? b.tipo})
+                </span>
+              </span>
+              <button
+                type="button"
+                className="text-primary hover:underline shrink-0"
+                onClick={() => (b.tipo === 'PROVEEDOR' ? onCreado(b.id) : onUsarExistente(b.id))}
+              >
+                Usar este
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancelar}>
+          Cancelar
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={nombre.trim().length < 2 || !!yaEsProv || crear.isPending}
+          onClick={() => crear.mutate()}
+        >
+          {crear.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
+          Crear proveedor
         </Button>
       </div>
     </div>

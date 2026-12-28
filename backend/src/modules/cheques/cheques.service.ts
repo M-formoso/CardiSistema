@@ -63,6 +63,50 @@ export class ChequesService {
     });
   }
 
+  /**
+   * Cheques pendientes cuyo fechaPago cae entre hoy y hoy+dias.
+   * Pensado para el centro de notificaciones: devuelve lo mínimo para
+   * mostrar el aviso (número, banco, titular, fechaPago, estado, monto).
+   */
+  async porVencer(dias: number) {
+    const safeDias = Math.max(0, Math.min(90, Math.floor(dias || 7)));
+    const hoy = hoyContableDate();
+    const hasta = new Date(hoy);
+    hasta.setDate(hasta.getDate() + safeDias);
+    const rows = await this.prisma.cheque.findMany({
+      where: {
+        estado: { in: [EstadoCheque.EN_CARTERA, EstadoCheque.EMITIDO] },
+        fechaPago: { gte: hoy, lte: hasta },
+      },
+      orderBy: { fechaPago: 'asc' },
+      select: {
+        id: true,
+        tipo: true,
+        numero: true,
+        banco: true,
+        titular: true,
+        librador: true,
+        fechaPago: true,
+        estado: true,
+        monto: true,
+        moneda: true,
+      },
+    });
+    return rows;
+  }
+
+  async bancos(): Promise<string[]> {
+    const rows = await this.prisma.cheque.findMany({
+      where: { banco: { not: null } },
+      select: { banco: true },
+      distinct: ['banco'],
+    });
+    return rows
+      .map((r) => (r.banco ?? '').trim())
+      .filter((b) => b.length > 0)
+      .sort((a, b) => a.localeCompare(b, 'es'));
+  }
+
   async findOne(id: string) {
     const cheque = await this.prisma.cheque.findUnique({
       where: { id },

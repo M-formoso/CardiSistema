@@ -73,6 +73,23 @@ export function NuevoChequeDialog({
     queryKey: ['obras', { activo: true }],
     queryFn: () => obrasService.list({ activo: true }),
   });
+  const { data: bancosUsados = [] } = useQuery({
+    queryKey: ['cheques', 'bancos'],
+    queryFn: () => chequesService.bancos(),
+    staleTime: 60_000,
+  });
+
+  const bancosSugeridos = useMemo(() => {
+    const vistos = new Set<string>();
+    const out: string[] = [];
+    for (const b of [...bancosUsados, ...BANCOS_AR]) {
+      const k = b.trim().toLowerCase();
+      if (!k || vistos.has(k)) continue;
+      vistos.add(k);
+      out.push(b.trim());
+    }
+    return out;
+  }, [bancosUsados]);
 
   // Cajas candidatas: CHEQUES_TERCEROS activas y en la moneda elegida.
   const cajasCheques = useMemo(
@@ -165,7 +182,7 @@ export function NuevoChequeDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label>Banco</Label>
-              <BankInput value={banco} onChange={setBanco} options={BANCOS_AR} />
+              <BankInput value={banco} onChange={setBanco} options={bancosSugeridos} />
             </div>
             <div className="space-y-2">
               <Label>Titular / Librador</Label>

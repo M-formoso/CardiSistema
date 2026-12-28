@@ -20,6 +20,18 @@ export class ChequesController {
     return this.cheques.findAll(filtros);
   }
 
+  @Get('bancos')
+  @RequirePermission('cheques', 'ver')
+  bancos() {
+    return this.cheques.bancos();
+  }
+
+  @Get('por-vencer')
+  @RequirePermission('cheques', 'ver')
+  porVencer(@Query('dias') dias?: string) {
+    return this.cheques.porVencer(Number(dias ?? 7));
+  }
+
   @Get(':id')
   @RequirePermission('cheques', 'ver')
   findOne(@Param('id') id: string) {

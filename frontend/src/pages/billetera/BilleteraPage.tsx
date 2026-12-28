@@ -28,12 +28,13 @@ import { cajasService } from '@/services/cajasService';
 import { obrasService } from '@/services/obrasService';
 import { categoriasService } from '@/services/categoriasService';
 import { beneficiariosService } from '@/services/beneficiariosService';
+import { chequesService } from '@/services/chequesService';
 import {
   movimientosService,
   type Movimiento,
   type TipoMovimiento,
 } from '@/services/movimientosService';
-import { formatearFecha, formatearMonto } from '@/lib/formatters';
+import { formatearFecha, formatearFechaHora, formatearMonto } from '@/lib/formatters';
 import { NuevoEgresoDialog } from '@/pages/movimientos/NuevoEgresoDialog';
 import { NuevoIngresoDialog } from '@/pages/movimientos/NuevoIngresoDialog';
 import { TransferirDialog } from '@/pages/movimientos/TransferirDialog';
@@ -132,6 +133,12 @@ export function BilleteraPage() {
   const { data: benes = [] } = useQuery({
     queryKey: ['beneficiarios', { activo: true }],
     queryFn: () => beneficiariosService.list({ activo: true }),
+  });
+  // Cheques por vencer en los próximos 7 días — compartido con la campanita.
+  const { data: chequesPorVencer = [] } = useQuery({
+    queryKey: ['cheques', 'por-vencer', 7],
+    queryFn: () => chequesService.porVencer(7),
+    staleTime: 60_000,
   });
   const { data: listado, isPending: loadingMovs } = useQuery({
     queryKey: [
@@ -247,6 +254,7 @@ export function BilleteraPage() {
           cajaId={cajaId}
           onCajaChange={setCajaId}
           onAbrirCartera={() => setOpenCartera(true)}
+          chequesPorVencer={chequesPorVencer.length}
         />
       </div>
 
@@ -417,6 +425,14 @@ export function BilleteraPage() {
                   </div>
                 </TableHead>
                 <TableHead>
+                  <span
+                    className="text-[11px] font-medium text-muted"
+                    title="Momento en que se cargó al sistema"
+                  >
+                    Cargado
+                  </span>
+                </TableHead>
+                <TableHead>
                   <div className="flex items-center gap-1">
                     Caja
                     <ColumnFilter
@@ -543,7 +559,7 @@ export function BilleteraPage() {
             <TableBody>
               {loadingMovs && (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center text-muted py-8">
+                  <TableCell colSpan={9} className="text-center text-muted py-8">
                     <Loader2 className="inline h-4 w-4 animate-spin mr-2" />
                     Cargando…
                   </TableCell>
@@ -551,7 +567,7 @@ export function BilleteraPage() {
               )}
               {!loadingMovs && listado?.data.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center text-muted py-8">
+                  <TableCell colSpan={9} className="text-center text-muted py-8">
                     Sin movimientos en el período. Ampliá las fechas o cargá el primero arriba.
                   </TableCell>
                 </TableRow>
@@ -942,6 +958,9 @@ function MovimientoRow({
           <span>{formatearFecha(m.fecha)}</span>
         </div>
       </TableCell>
+      <TableCell className="text-xs text-muted whitespace-nowrap" title={formatearFechaHora(m.createdAt)}>
+        {formatearFecha(m.createdAt)}
+      </TableCell>
       <TableCell className="text-xs">{m.caja?.nombre}</TableCell>
       <TableCell
         className={`num font-medium text-right pr-3 whitespace-nowrap tabular-nums ${
@@ -1000,9 +1019,44 @@ function MovimientoRow({
           <div className={`truncate ${m.estado !== 'CONFIRMADO' ? 'opacity-60 line-through' : ''}`}>
             {m.descripcion ?? '—'}
           </div>
+          {m.cheque && <VenceChequeChip cheque={m.cheque} />}
         </div>
       </TableCell>
     </TableRow>
+  );
+}
+
+/**
+ * Chip con la fecha de pago del cheque. Resalta:
+ *   - rojo si el cheque está en cartera y faltan ≤ 3 días,
+ *   - amarillo si faltan entre 4 y 7 días.
+ * En otros estados (cobrado, debitado, etc.) o más lejos, queda discreto.
+ */
+function VenceChequeChip({
+  cheque,
+}: {
+  cheque: NonNullable<Movimiento['cheque']>;
+}) {
+  const hoy = new Date();
+  const fp = new Date(`${cheque.fechaPago}T00:00:00`);
+  const dias = Math.round((fp.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24));
+  const enCartera = cheque.estado === 'EN_CARTERA' || cheque.estado === 'EMITIDO';
+  let cls = 'bg-muted/10 text-muted';
+  let titulo = `Fecha de pago del cheque: ${formatearFecha(cheque.fechaPago)}`;
+  if (enCartera && dias <= 3) {
+    cls = 'bg-danger/15 text-danger border border-danger/40';
+    titulo += ` — vence en ${dias} día${dias === 1 ? '' : 's'}`;
+  } else if (enCartera && dias <= 7) {
+    cls = 'bg-warning/15 text-warning border border-warning/40';
+    titulo += ` — vence en ${dias} días`;
+  }
+  return (
+    <span
+      className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap ${cls}`}
+      title={titulo}
+    >
+      Vence {formatearFecha(cheque.fechaPago)}
+    </span>
   );
 }
 
@@ -1018,12 +1072,14 @@ function SelectorCajaConSaldo({
   cajaId,
   onCajaChange,
   onAbrirCartera,
+  chequesPorVencer,
 }: {
   cajas: Array<{ id: string; nombre: string; moneda: 'ARS' | 'USD' }>;
   saldos: Array<{ cajaId: string; saldo: string | number; moneda: string }>;
   cajaId: string;
   onCajaChange: (id: string) => void;
   onAbrirCartera: () => void;
+  chequesPorVencer: number;
 }) {
   const [abierto, setAbierto] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -1180,11 +1236,23 @@ function SelectorCajaConSaldo({
       <button
         type="button"
         onClick={onAbrirCartera}
-        className="hidden sm:inline-flex items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition-colors shrink-0"
-        title="Ver cartera de cheques con filtros por fecha"
+        className="relative hidden sm:inline-flex items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition-colors shrink-0"
+        title={
+          chequesPorVencer > 0
+            ? `Cartera de cheques — ${chequesPorVencer} por vencer en 7 días`
+            : 'Ver cartera de cheques con filtros por fecha'
+        }
       >
         <ScrollText className="h-3 w-3" />
         Cartera de cheques
+        {chequesPorVencer > 0 && (
+          <span
+            className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-danger text-white text-[9px] font-bold flex items-center justify-center shadow"
+            aria-label={`${chequesPorVencer} por vencer`}
+          >
+            {chequesPorVencer > 99 ? '99+' : chequesPorVencer}
+          </span>
+        )}
       </button>
       {/* El prop `nombreAMostrar` se mantiene para accessibility pero
           ya no lo rendeamos (el nombre va en el dropdown mismo). */}
