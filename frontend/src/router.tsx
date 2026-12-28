@@ -16,6 +16,7 @@ import { ProveedorDetallePage } from '@/pages/proveedores/ProveedorDetallePage';
 import { VehiculosPage } from '@/pages/VehiculosPage';
 import { VehiculoDetallePage } from '@/pages/vehiculos/VehiculoDetallePage';
 import { PapeleraPage } from '@/pages/PapeleraPage';
+import { NotificacionesPage } from '@/pages/NotificacionesPage';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
@@ -59,6 +60,7 @@ export const router = createBrowserRouter([
 
           // Papelera — B5/B6 (acta 2026-12-10)
           { path: 'papelera', element: <PapeleraPage /> },
+          { path: 'notificaciones', element: <NotificacionesPage /> },
 
           // Redirects legacy — viejas rutas ahora viven dentro de los hubs
           { path: 'movimientos', element: <Navigate to="/" replace /> },
