@@ -24,6 +24,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { authService } from '@/services/authService';
 import { useTheme, type Tema } from '@/stores/themeStore';
 import { Logo } from './Logo';
+import { NotificacionesCampanita } from '@/components/NotificacionesCampanita';
 
 const NAV = [
   { to: '/', label: 'Billetera', icon: Wallet, end: true },
@@ -198,7 +199,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapsed }: Props) 
             </div>
           )}
 
-          <div className={cn('flex items-center gap-2', collapsed && 'md:justify-center')}>
+          <div className={cn('flex items-center gap-2', collapsed && 'md:flex-col md:gap-1')}>
             <div
               className="h-9 w-9 rounded-full bg-primary/15 text-primary flex items-center justify-center font-semibold text-sm shrink-0"
               title={collapsed ? (usuario?.nombre ?? usuario?.username ?? 'Usuario') : undefined}
@@ -215,6 +216,7 @@ export function Sidebar({ open, onClose, collapsed, onToggleCollapsed }: Props) 
                 </div>
               </div>
             )}
+            <NotificacionesCampanita />
           </div>
           <button
             onClick={handleLogout}

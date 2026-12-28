@@ -42,11 +42,7 @@ export function AppLayout() {
           <NotificacionesCampanita />
         </header>
 
-        <main className="relative flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          {/* Campanita global en desktop — flotante arriba a la derecha */}
-          <div className="hidden md:block fixed top-3 right-4 z-30">
-            <NotificacionesCampanita className="bg-card border border-border shadow-sm" />
-          </div>
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
 
